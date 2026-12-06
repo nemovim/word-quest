@@ -25,9 +25,10 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
     - `wrongCount`
     - `exampleScoreById`
 - `answerMemo`
-  - AI wrong-answer feedback cache.
+  - AI answer verdict cache.
   - Cache key: `quizExampleId + promptLang + answerLang + normalizedAnswerText`.
-  - This cache is never the grading authority.
+  - Explanation memos (`synonymJudged: false`) never grade an answer.
+  - Synonym memos (`synonymJudged: true`) grade synonym answers: `alternateAnswer` means accepted.
 - `user`
   - Stores:
     - `_id`
@@ -39,8 +40,17 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
 ## Quiz Flow
 
 - There is one quiz flow. `level test` no longer exists as a separate mode.
-- Exact normalized match is the only automatic correct answer rule.
-- Wrong answers stay wrong unless the user later submits the exact answer.
+- Exact normalized match is always correct.
+- Synonym answers (Korean → English only):
+  - Candidates: other vocas registered for the same Korean word, and the voca's WordNet
+    `synonymTexts`. The answer must be a candidate or a regular inflection of one; another
+    form of the required word itself is not a synonym.
+  - Only candidates go to the AI synonym judge, once per example and answer (cached).
+  - `alternateAnswer` → correct, shown as "유사 답안 인정" with the example's answer.
+  - Form or context errors → wrong without HP damage or a used attempt (free retry).
+  - `meaning` (WordNet covers every sense of a word) → normal wrong answer.
+  - If the AI call fails, the answer is a free retry.
+- Other wrong answers stay wrong unless the user later submits the exact answer.
 - Client behavior:
   1. Fetch a batch (up to 9 cards) and work through it in order.
   2. A wrong answer keeps the current card; the user retries until correct or pass.
@@ -53,6 +63,7 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
     - Starts a dungeon run, refreshes player state, or returns the next quiz batch.
   - `POST /api/quiz/check`
     - Returns `correct` immediately on exact match and persists review progress.
+    - Judges synonym candidates as described above.
     - Returns cached wrong-answer feedback on miss when present.
     - Does not persist review progress on a wrong check, unless the request
       asks to pass on a wrong answer (`passOnWrong`).

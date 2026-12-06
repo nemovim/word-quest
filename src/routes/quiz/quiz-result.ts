@@ -10,6 +10,7 @@ export type WrongResult = {
 	spellingDistance?: number | null;
 	canJudge: boolean;
 	canRegenerate: boolean;
+	isSynonym?: boolean;
 };
 
 export type SolvedResult = {
@@ -21,6 +22,7 @@ export type SolvedResult = {
 	pronunciationIpa?: string;
 	reviewStage: number;
 	nextReviewLabel: string;
+	acceptedAnswer?: string;
 };
 
 export type QuizResult = WrongResult | SolvedResult;

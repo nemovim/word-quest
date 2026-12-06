@@ -13,6 +13,7 @@
 		solvedAnswer,
 		isSubmitting,
 		errorMessage,
+		pendingMessage,
 		onCheck,
 		onPass,
 		onJudge
@@ -24,6 +25,7 @@
 		solvedAnswer: string;
 		isSubmitting: boolean;
 		errorMessage: string;
+		pendingMessage: string;
 		onCheck: (answerText: string, passOnWrong: boolean) => Promise<QuizResult>;
 		onPass: () => Promise<void>;
 		onJudge: (answerText: string, regenerate: boolean) => Promise<void>;
@@ -100,7 +102,8 @@
 			const result = await onCheck(submittedAnswer, wrongAttemptCount + 1 >= maxWrongAttempts);
 			if (result.status === 'wrong') {
 				lastSubmittedAnswer = submittedAnswer;
-				wrongAttemptCount += 1;
+				// A synonym that does not fit the sentence does not use up an attempt.
+				if (!result.isSynonym) wrongAttemptCount += 1;
 			}
 		} catch {
 			// parent callback already set the visible error state
@@ -301,7 +304,9 @@
 		<div class="feedback-notes">
 			{#if wrongResult}
 				<aside class="wrong-answer" role="status">
-					<p class="submitted"><strong>오답</strong> · 내 답: {lastSubmittedAnswer}</p>
+					<p class="submitted">
+						<strong>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</strong> · 내 답: {lastSubmittedAnswer}
+					</p>
 					{#if wrongAttemptCount >= 3}<small
 							>{maxWrongAttempts - wrongAttemptCount}번 더 틀리면 자동으로 넘겨요.</small
 						>{/if}
@@ -328,6 +333,11 @@
 							AI 답변 다시 생성
 						</button>
 					{/if}
+				</aside>
+			{/if}
+			{#if pendingMessage}
+				<aside class="feedback-notice pending" role="status">
+					<p><span class="spinner" aria-hidden="true"></span>{pendingMessage}</p>
 				</aside>
 			{/if}
 			{#if localErrorMessage}
@@ -493,6 +503,30 @@
 	}
 	.message-error {
 		color: var(--red);
+	}
+	.pending p {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+	}
+	.spinner {
+		flex: none;
+		width: 0.9rem;
+		height: 0.9rem;
+		border: 2px solid var(--line);
+		border-top-color: var(--brown);
+		border-radius: 50%;
+		animation: spin 0.8s linear infinite;
+	}
+	@keyframes spin {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.spinner {
+			animation: none;
+		}
 	}
 
 	.highlight {

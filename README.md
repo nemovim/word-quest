@@ -174,6 +174,20 @@ Prettier의 검사 대상에서는 제외됩니다.
 
 새 환경의 기본 DB 이름은 `word-quest`입니다. 기존 `.env`와 데이터 이관 노트북의 `word-note` DB 이름은 기존 학습 데이터를 계속 사용하도록 유지합니다. 복습 서명 식별자와 이전 서비스 워커 캐시 정리용 이름도 호환성을 위해 유지합니다.
 
+## 유의어 채점
+
+한국어 → 영어 문제에서 정답과 뜻이 비슷한 단어를 입력하면 AI가 예문 문맥에서 판정합니다.
+
+1. 후보: 같은 한국어 단어로 등록된 다른 영어 단어와 WordNet 유의어(`voca.synonymTexts`)입니다. 입력이
+   후보이거나 후보의 규칙 활용형(`authorized`, `was flooded`)일 때만 AI를 부르며, 정답 단어 자체의 다른
+   형태는 후보가 아닙니다.
+2. 판정은 `answerMemo`에 `synonymJudged: true`로 저장해 같은 예문·답안에는 AI를 다시 부르지 않습니다.
+3. 결과
+   - `alternateAnswer`: 정답으로 기록하고 "유사 답안 인정"과 예문의 정답을 함께 보여 줍니다.
+   - 형태·문맥 오류: 오답이지만 체력이 줄지 않고 시도 횟수도 쓰지 않습니다.
+   - `meaning`: WordNet은 단어의 모든 뜻을 모으므로 뜻이 분명히 다르면 일반 오답으로 처리합니다.
+   - AI 호출이 실패하면 감점 없이 다시 입력하게 합니다.
+
 ## 유의어 추출
 
 [Open English WordNet](https://github.com/globalwordnet/english-wordnet)(CC BY 4.0)에서 등록된

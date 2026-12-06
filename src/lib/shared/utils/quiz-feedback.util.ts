@@ -35,11 +35,14 @@ export const AI_JUDGE_REASON_FALLBACK_HINTS: Record<AiJudgeReasonCode, string> =
 
 export const QUIZ_FEEDBACK_REASONS = {
 	CORRECT: '정답',
+	SYNONYM: '유사 답안 인정',
 	PASS: '정답 보기'
 } as const;
 
 export const QUIZ_FEEDBACK_HINTS = {
 	CORRECT: '정답입니다.',
+	SYNONYM: '뜻이 비슷한 단어라 정답으로 인정했어요.',
+	SYNONYM_RETRY: '뜻이 비슷한 단어예요. 이 문장에 맞게 고쳐서 다시 입력해 보세요. 감점은 없어요.',
 	PASS: '정답을 확인하고 같은 카드를 다시 복습해 보세요.'
 } as const;
 

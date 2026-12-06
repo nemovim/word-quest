@@ -1,7 +1,12 @@
 // Rule-based detection of vocas that are not worth learning as English vocabulary.
 // Pure functions: dictionary lookups are passed in so the rules can be tested.
 
-import { stripDiacritics } from '../src/lib/shared/utils/english-text.util.ts';
+import {
+	deinflectionCandidates,
+	stripDiacritics
+} from '../src/lib/shared/utils/english-text.util.ts';
+
+export { deinflectionCandidates };
 
 import type { QuizExclusionRule } from '../src/lib/shared/types/voca.type.ts';
 
@@ -290,25 +295,6 @@ const DICTIONARY_GAP_WORDS = new Set([
 
 /** Tokens this short are mostly abbreviations or interjections (DIY, Wi-Fi, erm). */
 const RARE_WORD_MIN_LENGTH = 5;
-
-/** Possible base forms of a regular inflection (studies → study, stopped → stop, making → make). */
-export function deinflectionCandidates(token: string): string[] {
-	const candidates = new Set<string>();
-	const addStem = (stem: string) => {
-		if (stem.length < 2) return;
-		candidates.add(stem);
-		candidates.add(`${stem}e`);
-		if (/([b-df-hj-np-tv-z])\1$/.test(stem)) candidates.add(stem.slice(0, -1));
-	};
-	if (token.endsWith('ies')) candidates.add(`${token.slice(0, -3)}y`);
-	if (token.endsWith('es')) candidates.add(token.slice(0, -2));
-	if (token.endsWith('s') && !token.endsWith('ss')) candidates.add(token.slice(0, -1));
-	if (token.endsWith('ied')) candidates.add(`${token.slice(0, -3)}y`);
-	if (token.endsWith('ed')) addStem(token.slice(0, -2));
-	if (token.endsWith('ing')) addStem(token.slice(0, -3));
-	candidates.delete(token);
-	return [...candidates];
-}
 
 /** A dictionary word, a regular inflection of one, or a compound of two (white+board). */
 export function isKnownEnglishToken(token: string, context: ExclusionContext): boolean {

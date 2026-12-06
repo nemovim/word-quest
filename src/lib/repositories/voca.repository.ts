@@ -92,6 +92,22 @@ export async function findVocasByPair(
 	return documents.map(toPojo<VocaEntity>);
 }
 
+/** Target texts of the other vocas registered for the same Korean word. */
+export async function findOtherTargetTextsBySourceText(
+	targetLang: VocaEntity['targetLang'],
+	sourceText: string,
+	excludedVocaId: string
+): Promise<string[]> {
+	const documents = await VocaModel.find(
+		{ targetLang, sourceText: normalizeSourceText(sourceText), _id: { $ne: excludedVocaId } },
+		{ targetText: 1 }
+	)
+		.limit(VOCA_SEARCH_RESULT_LIMIT)
+		.lean();
+
+	return [...new Set(documents.map((document) => String(document.targetText)))];
+}
+
 export async function createVoca(vocaData: VocaCreate): Promise<VocaEntity> {
 	const document = await VocaModel.create(vocaData);
 	return toPojo(document.toObject());

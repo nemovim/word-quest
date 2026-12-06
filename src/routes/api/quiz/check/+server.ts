@@ -18,31 +18,34 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			getVocaById(payload.vocaId)
 		]);
 		const result = await checkQuizAnswer({ ...payload, user: locals.user }, word);
+		// A synonym that does not fit the sentence is a free retry: no damage.
 		const combat =
-			result.status === 'correct'
-				? await rewardStudy(
-						await getUserById(locals.user._id),
-						`${sessionId}:${actionId}`,
-						sessionId,
-						exploration
-					)
-				: result.status === 'pass'
-					? await handlePass(
-							locals.user,
+			result.status === 'wrong' && result.isSynonym
+				? null
+				: result.status === 'correct'
+					? await rewardStudy(
+							await getUserById(locals.user._id),
 							`${sessionId}:${actionId}`,
-							word.difficultyLevel ?? 1,
 							sessionId,
 							exploration
 						)
-					: await hurtPlayer(
-							locals.user,
-							sessionId,
-							actionId,
-							word.difficultyLevel ?? 1,
-							exploration
-						);
+					: result.status === 'pass'
+						? await handlePass(
+								locals.user,
+								`${sessionId}:${actionId}`,
+								word.difficultyLevel ?? 1,
+								sessionId,
+								exploration
+							)
+						: await hurtPlayer(
+								locals.user,
+								sessionId,
+								actionId,
+								word.difficultyLevel ?? 1,
+								exploration
+							);
 		const answer =
-			result.status === 'wrong' && combat.player?.hp === 0
+			result.status === 'wrong' && combat?.player?.hp === 0
 				? await passQuizAnswer({ ...payload, user: locals.user }, word)
 				: {};
 		return json({ ...result, ...answer, status: result.status, combat });

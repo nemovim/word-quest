@@ -59,6 +59,11 @@
 	const finalAnswer = $derived(result?.correctAnswer ?? '');
 	let isSubmitting = $state(false);
 	let errorMessage = $state('');
+	// An exact or plain wrong check returns quickly; a slow one is an AI synonym verdict.
+	const SLOW_CHECK = { message: '비슷한 뜻의 단어인지 AI에게 확인하는 중이에요…', afterMs: 600 };
+	const SLOW_JUDGE = { message: 'AI에게 이유를 묻는 중이에요…', afterMs: 0 };
+	/** Shown while a slow request is still running (e.g. an AI synonym verdict). */
+	let pendingMessage = $state('');
 
 	let isRetrying = $state(false);
 
@@ -213,9 +218,15 @@
 		return (await response.json()) as T;
 	}
 
-	async function runSubmission<T>(fallbackMessage: string, task: () => Promise<T>): Promise<T> {
+	async function runSubmission<T>(
+		fallbackMessage: string,
+		task: () => Promise<T>,
+		slow?: { message: string; afterMs: number }
+	): Promise<T> {
 		isSubmitting = true;
 		errorMessage = '';
+		const slowTimer =
+			slow == null ? null : setTimeout(() => (pendingMessage = slow.message), slow.afterMs);
 
 		try {
 			return await task();
@@ -223,6 +234,8 @@
 			errorMessage = error instanceof Error ? error.message : fallbackMessage;
 			throw error;
 		} finally {
+			if (slowTimer != null) clearTimeout(slowTimer);
+			pendingMessage = '';
 			isSubmitting = false;
 		}
 	}
@@ -234,22 +247,26 @@
 
 		const encounter = currentEncounter;
 
-		return runSubmission('정답을 확인하지 못했습니다.', async () => {
-			const response = await postQuiz<QuizResult & { combat: CombatUpdate | null }>(
-				'/api/quiz/check',
-				{
-					...getBasePayload(encounter),
-					answerText,
-					passOnWrong,
-					actionId: crypto.randomUUID(),
-					isRetry: isRetrying
-				}
-			);
-			result = response;
-			if (response.status === 'wrong') isRetrying = true;
-			if (response.combat) applyCombat(response.combat);
-			return result;
-		});
+		return runSubmission(
+			'정답을 확인하지 못했습니다.',
+			async () => {
+				const response = await postQuiz<QuizResult & { combat: CombatUpdate | null }>(
+					'/api/quiz/check',
+					{
+						...getBasePayload(encounter),
+						answerText,
+						passOnWrong,
+						actionId: crypto.randomUUID(),
+						isRetry: isRetrying
+					}
+				);
+				result = response;
+				if (response.status === 'wrong' && !response.isSynonym) isRetrying = true;
+				if (response.combat) applyCombat(response.combat);
+				return result;
+			},
+			SLOW_CHECK
+		);
 	}
 
 	async function passCurrentCard(): Promise<void> {
@@ -275,13 +292,17 @@
 
 		const encounter = currentEncounter;
 
-		await runSubmission('AI 설명을 요청하지 못했습니다.', async () => {
-			result = await postQuiz<WrongResult>('/api/quiz/judge', {
-				...getBasePayload(encounter),
-				answerText,
-				regenerate
-			});
-		});
+		await runSubmission(
+			'AI 설명을 요청하지 못했습니다.',
+			async () => {
+				result = await postQuiz<WrongResult>('/api/quiz/judge', {
+					...getBasePayload(encounter),
+					answerText,
+					regenerate
+				});
+			},
+			SLOW_JUDGE
+		);
 	}
 
 	async function reportCurrentEncounter(issues: QuizReportIssue[], details: string): Promise<void> {
@@ -353,6 +374,7 @@
 				solvedAnswer={solvedResult?.correctAnswer ?? ''}
 				{isSubmitting}
 				{errorMessage}
+				{pendingMessage}
 				onCheck={checkAnswer}
 				onPass={passCurrentCard}
 				onJudge={judgeCurrentAnswer}

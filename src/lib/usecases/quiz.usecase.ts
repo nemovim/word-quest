@@ -24,6 +24,7 @@ import {
 	upsertReview
 } from '$lib/repositories/review.repository';
 import {
+	findOtherTargetTextsBySourceText,
 	findPermanentlyExcludedVocaIds,
 	findVocaByIds,
 	findVocaDifficultiesByIds,
@@ -34,11 +35,12 @@ import {
 	lookupCmuPronunciations,
 	storedCmuPronunciationToIpa
 } from '$lib/server/cmu-pronunciation';
-import { judgeAnswer } from '$lib/service/ai-judge.service';
+import { judgeAnswer, judgeSynonymAnswer } from '$lib/service/ai-judge.service';
 import { findCachedJudge, saveJudgeResult } from '$lib/service/answer-memo.service';
 import { rebuildUserLevel, saveUser } from '$lib/service/user.service';
 import { calculateAdjustedDifficulty } from '$lib/service/voca.service';
 import {
+	AI_JUDGE_REASON_CODES,
 	DEFAULT_QUIZ_SESSION_SIZE,
 	KOREAN_LANGUAGE_CODE,
 	LANGUAGE_CODES,
@@ -54,6 +56,7 @@ import {
 	normalizeAnswer
 } from '$lib/shared/utils/answer.util';
 import {
+	AI_JUDGE_REASON_FALLBACK_HINTS,
 	getAiJudgeReasonLabel,
 	QUIZ_FEEDBACK_HINTS,
 	QUIZ_FEEDBACK_REASONS
@@ -66,6 +69,7 @@ import {
 	isFirstReviewResult,
 	normalizeReviewStage
 } from '$lib/shared/utils/review.util';
+import { findSynonymCandidate } from '$lib/shared/utils/synonym-answer.util';
 
 type QuizTarget = {
 	vocaId: string;
@@ -88,6 +92,8 @@ type QuizWrongFeedback = {
 	spellingDistance: number | null;
 	canJudge: boolean;
 	canRegenerate: boolean;
+	/** A synonym that does not fit the sentence: retry without penalty. */
+	isSynonym: boolean;
 };
 
 type QuizSolvedFeedback = {
@@ -99,6 +105,13 @@ type QuizSolvedFeedback = {
 	pronunciationIpa?: string;
 	reviewStage: number;
 	nextReviewLabel: string;
+	/** The accepted synonym the user typed, when it differs from the example's answer. */
+	acceptedAnswer?: string;
+};
+
+type SynonymAcceptance = {
+	answerText: string;
+	nuanceHint: string;
 };
 
 type QuizExampleText = {
@@ -259,8 +272,38 @@ function buildWrongFeedback(
 		hintText: currentMemo?.hintText ?? null,
 		initialHint: getAnswerInitialHint(correctAnswerText),
 		canJudge,
-		canRegenerate: currentMemo != null && currentMemo.retryCount === 1
+		canRegenerate:
+			currentMemo != null && !currentMemo.synonymJudged && currentMemo.retryCount === 1,
+		isSynonym: false
 	};
+}
+
+function buildSynonymRetryFeedback(
+	currentMemo: AnswerMemo | null,
+	correctAnswerText: string
+): QuizWrongFeedback {
+	const reasonHint = currentMemo?.hintText;
+	return {
+		status: 'wrong',
+		spellingDistance: null,
+		reasonCode: currentMemo?.reasonCode ?? null,
+		reasonLabel: getAiJudgeReasonLabel(currentMemo?.reasonCode ?? null),
+		hintText:
+			reasonHint == null
+				? QUIZ_FEEDBACK_HINTS.SYNONYM_RETRY
+				: `${QUIZ_FEEDBACK_HINTS.SYNONYM_RETRY} ${reasonHint}`,
+		initialHint: getAnswerInitialHint(correctAnswerText),
+		canJudge: false,
+		canRegenerate: false,
+		isSynonym: true
+	};
+}
+
+function getSynonymNuanceHint(currentMemo: AnswerMemo): string {
+	return currentMemo.hintText ===
+		AI_JUDGE_REASON_FALLBACK_HINTS[AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER]
+		? ''
+		: currentMemo.hintText;
 }
 
 function buildSolvedFeedback(
@@ -268,8 +311,23 @@ function buildSolvedFeedback(
 	currentEncounter: QuizEncounter,
 	nextReview: Review,
 	correctAnswer: string,
-	pronunciationIpa?: string
+	pronunciationIpa?: string,
+	synonym?: SynonymAcceptance
 ): QuizSolvedFeedback {
+	if (synonym != null) {
+		return {
+			status,
+			reasonLabel: QUIZ_FEEDBACK_REASONS.SYNONYM,
+			hintText: [QUIZ_FEEDBACK_HINTS.SYNONYM, synonym.nuanceHint].filter(Boolean).join(' '),
+			acceptedAnswer: synonym.answerText,
+			correctAnswer,
+			pronunciationText: currentEncounter.pronunciationText,
+			...(pronunciationIpa ? { pronunciationIpa } : {}),
+			reviewStage: nextReview.reviewStage,
+			nextReviewLabel: getReviewStageLabel(nextReview.reviewStage)
+		};
+	}
+
 	return {
 		status,
 		reasonLabel: status === 'correct' ? QUIZ_FEEDBACK_REASONS.CORRECT : QUIZ_FEEDBACK_REASONS.PASS,
@@ -561,7 +619,8 @@ async function recordQuizResult(
 	currentVoca: Voca,
 	currentExample: QuizExample,
 	correctAnswerText: string,
-	now: Date
+	now: Date,
+	synonym?: SynonymAcceptance
 ): Promise<QuizSolvedFeedback> {
 	if (
 		'quizExcludedByReportId' in currentVoca ||
@@ -598,8 +657,74 @@ async function recordQuizResult(
 		currentEncounter,
 		savedReview,
 		correctAnswerText,
-		getEnglishPronunciationIpa(currentVoca, currentExample)
+		getEnglishPronunciationIpa(currentVoca, currentExample),
+		synonym
 	);
+}
+
+/** The synonym of the voca the answer is a form of, or null; English targets only. */
+async function findAnswerSynonym(
+	currentVoca: Voca,
+	answerLang: LanguageCode,
+	normalizedAnswerText: string,
+	correctAnswerText: string
+): Promise<string | null> {
+	if (answerLang !== LANGUAGE_CODES.EN || currentVoca.targetLang !== LANGUAGE_CODES.EN) {
+		return null;
+	}
+
+	const sameMeaningTargets = await findOtherTargetTextsBySourceText(
+		currentVoca.targetLang,
+		currentVoca.sourceText,
+		currentVoca._id
+	);
+
+	return findSynonymCandidate(
+		normalizedAnswerText,
+		[...sameMeaningTargets, ...(currentVoca.synonymTexts ?? [])],
+		[currentVoca.targetText, correctAnswerText]
+	);
+}
+
+/** Cached or fresh AI verdict on a synonym answer; null when the AI call fails. */
+async function judgeSynonymCandidate(
+	request: QuizTarget & { answerText: string },
+	currentExample: QuizExample,
+	judgePrompt: QuizJudgePrompt,
+	correctAnswerText: string,
+	normalizedAnswerText: string
+): Promise<AnswerMemo | null> {
+	const cachedMemo = await findCachedJudge(
+		currentExample._id,
+		request.promptLang,
+		request.answerLang,
+		normalizedAnswerText
+	);
+
+	if (cachedMemo?.synonymJudged) {
+		return cachedMemo;
+	}
+
+	try {
+		const judgedResult = await judgeSynonymAnswer(
+			judgePrompt,
+			correctAnswerText,
+			request.answerText
+		);
+		return await saveJudgeResult({
+			vocaId: request.vocaId,
+			quizExampleId: currentExample._id,
+			promptLang: request.promptLang,
+			answerLang: request.answerLang,
+			normalizedAnswerText,
+			...judgedResult,
+			retryCount: 1,
+			synonymJudged: true
+		});
+	} catch (error) {
+		console.error('Failed to judge a synonym answer.', error);
+		return null;
+	}
 }
 
 export async function checkQuizAnswer(
@@ -616,10 +741,8 @@ export async function checkQuizAnswer(
 	loadedVoca?: Voca
 ) {
 	const now = new Date();
-	const { currentVoca, currentExample, correctAnswerText } = await loadQuizTargetContext(
-		request,
-		loadedVoca
-	);
+	const { currentVoca, currentExample, correctAnswerText, judgePrompt } =
+		await loadQuizTargetContext(request, loadedVoca);
 	const normalizedAnswerText = normalizeAnswer(request.answerText, request.answerLang);
 	const normalizedTargetText = normalizeAnswer(correctAnswerText, request.answerLang);
 
@@ -634,20 +757,59 @@ export async function checkQuizAnswer(
 		);
 	}
 
+	const synonym = await findAnswerSynonym(
+		currentVoca,
+		request.answerLang,
+		normalizedAnswerText,
+		correctAnswerText
+	);
+
+	let synonymMemo: AnswerMemo | null = null;
+
+	if (synonym != null) {
+		synonymMemo = await judgeSynonymCandidate(
+			request,
+			currentExample,
+			judgePrompt,
+			correctAnswerText,
+			normalizedAnswerText
+		);
+
+		if (synonymMemo?.reasonCode === AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER) {
+			return recordQuizResult(
+				request,
+				'correct',
+				currentVoca,
+				currentExample,
+				correctAnswerText,
+				now,
+				{ answerText: request.answerText.trim(), nuanceHint: getSynonymNuanceHint(synonymMemo) }
+			);
+		}
+
+		// A synonym in the wrong form or context is a free retry; a clearly different
+		// meaning (WordNet lists every sense of a word) is graded as a normal wrong answer.
+		if (synonymMemo?.reasonCode !== AI_JUDGE_REASON_CODES.MEANING) {
+			return buildSynonymRetryFeedback(synonymMemo, correctAnswerText);
+		}
+	}
+
 	if (request.passOnWrong) {
 		return recordQuizResult(request, 'pass', currentVoca, currentExample, correctAnswerText, now);
 	}
 
-	const currentMemo = await findCachedJudge(
-		currentExample._id,
-		request.promptLang,
-		request.answerLang,
-		normalizedAnswerText
-	);
+	const currentMemo =
+		synonymMemo ??
+		(await findCachedJudge(
+			currentExample._id,
+			request.promptLang,
+			request.answerLang,
+			normalizedAnswerText
+		));
 
 	return buildWrongFeedback(
 		currentMemo,
-		currentMemo == null || currentMemo.retryCount < 1,
+		currentMemo == null || (!currentMemo.synonymJudged && currentMemo.retryCount < 1),
 		correctAnswerText,
 		request.answerText,
 		request.answerLang
@@ -700,6 +862,18 @@ export async function judgeQuizAnswer(request: {
 		normalizedAnswerText
 	);
 
+	if (cachedMemo?.synonymJudged) {
+		return cachedMemo.reasonCode === AI_JUDGE_REASON_CODES.MEANING
+			? buildWrongFeedback(
+					cachedMemo,
+					false,
+					correctAnswerText,
+					request.answerText,
+					request.answerLang
+				)
+			: buildSynonymRetryFeedback(cachedMemo, correctAnswerText);
+	}
+
 	if (
 		cachedMemo != null &&
 		(cachedMemo.retryCount >= 2 || (!request.regenerate && cachedMemo.retryCount >= 1))
@@ -728,7 +902,8 @@ export async function judgeQuizAnswer(request: {
 		answerLang: request.answerLang,
 		normalizedAnswerText,
 		...judgedResult,
-		retryCount: (cachedMemo?.retryCount ?? 0) + 1
+		retryCount: (cachedMemo?.retryCount ?? 0) + 1,
+		synonymJudged: false
 	});
 
 	return buildWrongFeedback(

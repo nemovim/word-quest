@@ -15,6 +15,8 @@ export type AnswerMemoCreate = {
 	reasonCode: AiJudgeReasonCode;
 	hintText: string;
 	retryCount: number;
+	/** Judged as a synonym candidate: alternateAnswer then means the answer was accepted. */
+	synonymJudged?: boolean;
 };
 
 export type AnswerJudgeResult = Pick<AnswerMemoCreate, 'reasonCode' | 'hintText'>;

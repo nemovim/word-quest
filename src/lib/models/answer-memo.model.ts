@@ -23,7 +23,8 @@ const answerMemoSchema = new mongoose.Schema(
 			enum: Object.values(AI_JUDGE_REASON_CODES)
 		},
 		hintText: { type: String, required: true },
-		retryCount: { type: Number, required: true, default: 0 }
+		retryCount: { type: Number, required: true, default: 0 },
+		synonymJudged: { type: Boolean, required: false, default: false }
 	},
 	{
 		timestamps: true

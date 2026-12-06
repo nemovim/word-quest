@@ -20,6 +20,7 @@ import * as UserService from '$lib/service/user.service';
 import { AI_JUDGE_REASON_CODES } from '$lib/shared/types/general.type';
 import {
 	AI_JUDGE_REASON_LABELS,
+	QUIZ_FEEDBACK_HINTS,
 	QUIZ_FEEDBACK_REASONS
 } from '$lib/shared/utils/quiz-feedback.util';
 import * as ReviewUtil from '$lib/shared/utils/review.util';
@@ -44,6 +45,7 @@ function mockBaseReads() {
 	vi.spyOn(VocaRepository, 'getVocaById').mockResolvedValue(makeVoca());
 	vi.spyOn(VocaRepository, 'updateVocaDifficultyIfCurrent').mockResolvedValue(makeVoca());
 	vi.spyOn(VocaRepository, 'findPermanentlyExcludedVocaIds').mockResolvedValue([]);
+	vi.spyOn(VocaRepository, 'findOtherTargetTextsBySourceText').mockResolvedValue([]);
 	vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(makeReview());
 	vi.spyOn(ReviewRepository, 'findReviewVocaIdsByUser').mockResolvedValue(['voca-1']);
 	vi.spyOn(ReviewRepository, 'countAnsweredReviewsByVoca').mockResolvedValue(1);
@@ -158,7 +160,8 @@ describe('quiz.usecase', () => {
 			spellingDistance: null,
 			initialHint: 'a…',
 			canJudge: true,
-			canRegenerate: false
+			canRegenerate: false,
+			isSynonym: false
 		});
 		expect(upsertReviewSpy).not.toHaveBeenCalled();
 		expect(judgeAnswerSpy).not.toHaveBeenCalled();
@@ -565,7 +568,8 @@ describe('quiz.usecase', () => {
 			spellingDistance: 1,
 			initialHint: 'a…',
 			canJudge: false,
-			canRegenerate: true
+			canRegenerate: true,
+			isSynonym: false
 		});
 		expect(judgeAnswerSpy).not.toHaveBeenCalled();
 		expect(saveJudgeResultSpy).not.toHaveBeenCalled();
@@ -600,7 +604,8 @@ describe('quiz.usecase', () => {
 			normalizedAnswerText: 'apples',
 			reasonCode: AI_JUDGE_REASON_CODES.TENSE,
 			hintText: 'tense mismatch',
-			retryCount: 1
+			retryCount: 1,
+			synonymJudged: false
 		});
 		expect(result.status).toBe('wrong');
 		expect(result.canJudge).toBe(false);
@@ -644,7 +649,8 @@ describe('quiz.usecase', () => {
 			normalizedAnswerText: 'apples',
 			reasonCode: AI_JUDGE_REASON_CODES.NUMBER,
 			hintText: 'new explanation',
-			retryCount: 2
+			retryCount: 2,
+			synonymJudged: false
 		});
 		expect(result.canJudge).toBe(false);
 		expect(result.canRegenerate).toBe(false);
@@ -693,5 +699,180 @@ describe('quiz.usecase', () => {
 		);
 		expect(VocaRepository.findVocaDifficultiesByIds).toHaveBeenCalledWith(['voca-1']);
 		expect(UserService.saveUser).toHaveBeenCalledWith(nextUser);
+	});
+
+	describe('synonym answers', () => {
+		function mockSynonyms(targets: string[], synonymTexts?: string[]) {
+			vi.mocked(VocaRepository.findOtherTargetTextsBySourceText).mockResolvedValue(targets);
+			vi.mocked(VocaRepository.getVocaById).mockResolvedValue(makeVoca({ synonymTexts }));
+		}
+
+		it('accepts a synonym the AI judges fit for the sentence and records it as correct', async () => {
+			mockSynonyms(['pome']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
+			vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER,
+				hintText: 'slightly more formal'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) =>
+				makeAnswerMemo(memo)
+			);
+
+			const result = await checkQuizAnswer({ ...baseRequest, answerText: 'Pome' });
+
+			expect(result).toMatchObject({
+				status: 'correct',
+				reasonLabel: QUIZ_FEEDBACK_REASONS.SYNONYM,
+				acceptedAnswer: 'Pome',
+				correctAnswer: 'apple'
+			});
+			expect(result.hintText).toContain('slightly more formal');
+			expect(AnswerMemoService.saveJudgeResult).toHaveBeenCalledWith(
+				expect.objectContaining({
+					normalizedAnswerText: 'pome',
+					retryCount: 1,
+					synonymJudged: true
+				})
+			);
+			expect(ReviewRepository.upsertReview).toHaveBeenCalledOnce();
+		});
+
+		it('matches inflected answers against WordNet synonyms', async () => {
+			mockSynonyms([], ['malus fruit', 'pome']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
+			const judgeSpy = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.NUMBER,
+				hintText: 'plural'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) =>
+				makeAnswerMemo(memo)
+			);
+
+			const result = await checkQuizAnswer({ ...baseRequest, answerText: 'pomes' });
+
+			expect(judgeSpy).toHaveBeenCalledOnce();
+			expect(result).toMatchObject({
+				status: 'wrong',
+				isSynonym: true,
+				reasonCode: AI_JUDGE_REASON_CODES.NUMBER,
+				canJudge: false,
+				canRegenerate: false
+			});
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+		});
+
+		it('grades a synonym with a clearly different meaning as a normal wrong answer', async () => {
+			mockSynonyms([], ['bad']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
+			vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.MEANING,
+				hintText: 'different sense'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) =>
+				makeAnswerMemo(memo)
+			);
+
+			const wrong = await checkQuizAnswer({ ...baseRequest, answerText: 'bad' });
+			expect(wrong).toMatchObject({ status: 'wrong', isSynonym: false, canJudge: false });
+
+			const passed = await checkQuizAnswer({
+				...baseRequest,
+				answerText: 'bad',
+				passOnWrong: true
+			});
+			expect(passed.status).toBe('pass');
+		});
+
+		it('reuses a cached synonym verdict without calling AI', async () => {
+			mockSynonyms(['pome']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(
+				makeAnswerMemo({
+					normalizedAnswerText: 'pome',
+					reasonCode: AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER,
+					retryCount: 1,
+					synonymJudged: true
+				})
+			);
+			const judgeSpy = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer');
+
+			const result = await checkQuizAnswer({ ...baseRequest, answerText: 'pome' });
+
+			expect(result.status).toBe('correct');
+			expect(judgeSpy).not.toHaveBeenCalled();
+		});
+
+		it('re-judges an answer whose cached memo came from the explanation judge', async () => {
+			mockSynonyms(['pome']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(
+				makeAnswerMemo({
+					normalizedAnswerText: 'pome',
+					reasonCode: AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER,
+					retryCount: 1
+				})
+			);
+			const judgeSpy = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.CONTEXT,
+				hintText: 'does not fit'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) =>
+				makeAnswerMemo(memo)
+			);
+
+			const result = await checkQuizAnswer({ ...baseRequest, answerText: 'pome' });
+
+			expect(judgeSpy).toHaveBeenCalledOnce();
+			expect(result).toMatchObject({ status: 'wrong', isSynonym: true });
+		});
+
+		it('treats another form of the required word as a normal wrong answer', async () => {
+			mockSynonyms(['apples']);
+			const judgeSpy = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer');
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
+
+			const result = await checkQuizAnswer({ ...baseRequest, answerText: 'apples' });
+
+			expect(judgeSpy).not.toHaveBeenCalled();
+			expect(result).toMatchObject({ status: 'wrong', isSynonym: false });
+		});
+
+		it('keeps a synonym retry free when the final attempt is wrong', async () => {
+			mockSynonyms(['pome']);
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
+			vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockRejectedValue(new Error('timeout'));
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+
+			const result = await checkQuizAnswer({
+				...baseRequest,
+				answerText: 'pome',
+				passOnWrong: true
+			});
+
+			expect(result).toMatchObject({
+				status: 'wrong',
+				isSynonym: true,
+				hintText: QUIZ_FEEDBACK_HINTS.SYNONYM_RETRY
+			});
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+		});
+
+		it('does not regenerate explanations for synonym verdicts', async () => {
+			vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(
+				makeAnswerMemo({
+					reasonCode: AI_JUDGE_REASON_CODES.CONTEXT,
+					retryCount: 1,
+					synonymJudged: true
+				})
+			);
+			const judgeSpy = vi.spyOn(AiJudgeService, 'judgeAnswer');
+
+			const result = await judgeQuizAnswer({
+				...baseRequest,
+				answerText: 'pome',
+				regenerate: true
+			});
+
+			expect(judgeSpy).not.toHaveBeenCalled();
+			expect(result).toMatchObject({ isSynonym: true, canRegenerate: false });
+		});
 	});
 });

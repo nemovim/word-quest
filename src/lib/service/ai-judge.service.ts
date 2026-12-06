@@ -823,6 +823,59 @@ export function buildSeedInputFromVoca(currentVoca: Voca): GenerateQuizCardSeedI
 	};
 }
 
+/**
+ * Decides whether a dictionary synonym of the required answer is acceptable in this sentence.
+ * alternateAnswer means accepted; any other code explains why it was not.
+ */
+export async function judgeSynonymAnswer(
+	currentEncounter: Pick<
+		QuizEncounter,
+		'answerLang' | 'answerTemplate' | 'promptTemplate' | 'promptFillText'
+	>,
+	correctAnswerText: string,
+	userAnswer: string
+): Promise<AnswerJudgeResult> {
+	const judgedResult = await sendOpenRouterJson<AnswerJudgeResult>({
+		schemaName: 'word_quest_synonym_judge',
+		schema: JUDGE_SCHEMA,
+		messages: [
+			{
+				role: 'developer',
+				content:
+					'Return JSON only. ' +
+					'The userAnswer is a dictionary synonym of the correct answer, not an exact match. ' +
+					'Decide whether to accept it. ' +
+					'Return alternateAnswer to accept only when the userAnswer, put in the answer sentence in place of the correct answer, ' +
+					'keeps the meaning of the prompt sentence with at most a small nuance difference, ' +
+					'is in the grammatical form the sentence needs, and sounds natural. ' +
+					'Otherwise return the single best reason: tense, number, agreement, article, or wordForm for a form problem; ' +
+					'context or unnatural when the word does not suit this sentence; meaning when the meaning clearly differs. ' +
+					'hintText must be short Korean. When accepting, briefly describe the nuance difference. ' +
+					'hintText must not contain the exact correct answer.'
+			},
+			{
+				role: 'user',
+				content:
+					`answerLang:${currentEncounter.answerLang}\n` +
+					`correct:${correctAnswerText}\n` +
+					`answerSentence:${fillQuizTemplate(currentEncounter.answerTemplate, correctAnswerText)}\n` +
+					`promptSentence:${fillQuizTemplate(currentEncounter.promptTemplate, currentEncounter.promptFillText)}\n` +
+					`userAnswer:${userAnswer}`
+			}
+		]
+	});
+
+	return {
+		reasonCode: judgedResult.reasonCode,
+		hintText: sanitizeAiJudgeHintText(
+			judgedResult.reasonCode,
+			judgedResult.hintText,
+			currentEncounter.answerLang,
+			correctAnswerText
+		)
+	};
+}
+
 export async function judgeAnswer(
 	currentEncounter: Pick<
 		QuizEncounter,
