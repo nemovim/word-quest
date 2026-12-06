@@ -1,13 +1,14 @@
 # Word Quest MVP
 
 `word-quest` is a SvelteKit + MongoDB vocabulary trainer built around AI-generated quiz cards and review state.
+The dungeon/RPG layer on top of the quiz is described in `README.md`; this document covers the learning core.
 
 ## Data Model
 
 - `voca`
   - One study entry per `sourceText + sourceDefinition + targetText + targetLang` sense pair.
-  - Stable metadata:
-    - `difficultyLevel`
+  - Metadata:
+    - `difficultyLevel` (adjusted once per learner after their first result; see AI Rules)
     - `utilityScore`
 - `quizCard`
   - One quiz asset per `voca`.
@@ -41,58 +42,69 @@
 - Exact normalized match is the only automatic correct answer rule.
 - Wrong answers stay wrong unless the user later submits the exact answer.
 - Client behavior:
-  1. Run through the current batch once.
-  2. Requeue only passed/wrong cards.
-  3. Repeat until every card is answered correctly.
+  1. Fetch a batch (up to 9 cards) and work through it in order.
+  2. A wrong answer keeps the current card; the user retries until correct or pass.
+     The 5th wrong answer is submitted as an automatic pass.
+  3. There is no client-side requeue. Passed or wrong cards come back through
+     the server review schedule (shortest interval: 1 minute).
+  4. When the batch runs out, fetch the next batch while the dungeon run is alive.
 - Server actions:
+  - `POST /api/quiz/batch`
+    - Starts a dungeon run, refreshes player state, or returns the next quiz batch.
   - `POST /api/quiz/check`
     - Returns `correct` immediately on exact match and persists review progress.
     - Returns cached wrong-answer feedback on miss when present.
-    - Does not persist review progress on a wrong check.
+    - Does not persist review progress on a wrong check, unless the request
+      asks to pass on a wrong answer (`passOnWrong`).
   - `POST /api/quiz/pass`
     - Immediately persists the wrong result.
     - Returns the correct answer payload.
   - `POST /api/quiz/judge`
     - Reuses cached wrong-answer feedback when present.
     - Otherwise asks AI once and stores the result in `answerMemo`.
+  - `POST /api/quiz/report`
+    - Files a user report for a quiz example. Reported vocas are excluded from
+      quizzes until an admin resolves the report.
 
 ## Level System
 
-- `currentLevel` is a single stored value for the user.
+- `currentLevel` is a single stored value for the user. New users start at `2`.
 - It is recomputed after each persisted `correct` or `pass`.
 - Source of truth:
-  - Distinct learned `vocaId` whose `reviewStage >= LONG_TERM_REVIEW_STAGE`.
-  - Use the learned voca `difficultyLevel` values.
+  - The 500 most recently answered distinct `vocaId`s (reviews with at least one answer).
+  - Each sample uses the voca `difficultyLevel` and a mastery value from its
+    `reviewStage`: `0, 20, 50, 70, 80, 85, 88, 90%`.
 - Calculation:
-  - `currentLevel = nearest-rank P75` of learned difficulty levels.
-  - Fallback to `1` when there are no learned voca yet.
+  - Find the level where the expected mastery curve best fits the samples.
+    At `level == difficultyLevel` the expected mastery is 80%.
+  - A weak prior pulls the result toward the starting level `2`.
+  - The result is clamped to `0..10` and rounded to two decimals.
+  - Fallback to `2` when there are no samples yet.
 - `levelHistory`
   - Seed when empty.
-  - Append only when `currentLevel` changed and the history throttle window has passed.
+  - Append a new entry when at least 6 hours have passed since the last one.
 
 ## New Card Selection
 
-- Due reviews always come first.
-- If due reviews are fewer than the quiz batch size, fill the rest with new cards.
-- New-card candidates must already have both `difficultyLevel` and `utilityScore`.
-- Difficulty gate:
-  - Lower bound: `currentLevel - 1`
-  - Upper bound:
-    - `currentLevel + 3` when learned voca count is below `20`
-    - `currentLevel + 1.5` otherwise
-- Sort order inside the selector:
+- Due reviews always come first: up to 9, oldest `dueAt` first, random within the same due time.
+- If any review is due, the batch contains only those reviews; it is not topped up with new cards.
+- New cards are served only when nothing is due.
+- New-card candidates must:
+  - Have both `difficultyLevel` and `utilityScore`, with `utilityScore >= 2`.
+  - Not be score-deferred, report-pending, or excluded by a report.
+  - Have at least one example.
+- Difficulty window: `trunc(currentLevel) ± 1`, clamped to `1..10`.
+- The batch is split as evenly as possible into easy (`base - 1`), current (`base`)
+  and harder (`base + 1`) bands. Inside each band:
   1. `utilityScore` descending
-  2. Preferred zone order:
-     - `[currentLevel, currentLevel + 1]`
-     - `[currentLevel - 1, currentLevel)`
-     - `(currentLevel + 1, upperBound]`
-  3. Absolute distance from `currentLevel` ascending
-  4. `createdAt` ascending
-- If gated candidates are insufficient, append the remaining candidates with the same ordering outside the gate.
+  2. Absolute distance from `currentLevel` ascending
+  3. Random
+- If a band is short, fill the rest from all window candidates sorted by distance,
+  then `utilityScore`, then random.
 
 ## AI Rules
 
-- AI card generation receives:
+- AI card generation (custom words in `/add`) receives:
   - `sourceText`
   - `sourceDefinition`
   - `targetText`
@@ -102,8 +114,20 @@
   - `difficultyLevel`
   - `utilityScore`
   - `examples[]`
-- `difficultyLevel` and `utilityScore` stay stable after creation.
-- Quiz outcomes no longer mutate `voca.difficultyLevel`.
+- Batch re-scoring of registered vocas uses the decision model
+  (`npm run vocas:score`); see `README.md`.
+- Quiz outcomes adjust `voca.difficultyLevel`:
+  - Only on a learner's first persisted result for that voca, in the
+    Korean → target direction.
+  - The update compares the expected correct rate (from the learner's level)
+    with the actual result. The step shrinks as more learners answer the voca.
+- `utilityScore` is not changed by quiz outcomes.
+
+## New Word Limit
+
+- Adding a word to your own study records in `/add` is limited to 40 new words
+  per rolling 12 hours.
+- The dungeon quiz does not use this limit.
 
 ## Architecture
 
@@ -115,6 +139,8 @@
   - Small domain helpers such as review math, user-level rebuild, AI calls, and metadata filling.
 - `usecases`
   - Route-facing orchestration for quiz and add flows.
+- `server`
+  - Server-only modules: DB connection, OpenRouter client, dungeon game state, pronunciation.
 - `routes`
   - SvelteKit pages and API entrypoints.
 
@@ -122,4 +148,4 @@
 
 - `npm.cmd run test`
 - `npm.cmd run check`
-- `npm.cmd run lint`
+- `npm.cmd run fix` (Prettier + ESLint)
