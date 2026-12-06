@@ -2,6 +2,7 @@ import type { PartOfSpeech, Voca, VocaCreate } from '$lib/shared/types/voca.type
 
 import { normalizeSourceText, normalizeTargetText } from '$lib/repositories/voca.repository';
 import { MAX_LEVEL, MIN_LEVEL } from '$lib/shared/types/general.type';
+import { normalizeApostrophes } from '$lib/shared/utils/english-text.util';
 import { clampNumber, roundTo2 } from '$lib/shared/utils/general.util';
 
 const DIFFICULTY_PROBABILITY_SCALE = 1.25;
@@ -34,7 +35,7 @@ export function buildCustomVocaCreate(input: CustomVocaInput): VocaCreate {
 		sourceDefinition: input.sourceDefinition,
 		partOfSpeech: input.partOfSpeech,
 		targetLang: input.targetLang,
-		targetText: input.targetText,
+		targetText: normalizeApostrophes(input.targetText),
 		normalizedTargetText: normalizeTargetText(input.targetText, input.targetLang),
 		targetDefinition: input.targetDefinition,
 		difficultyLevel: input.difficultyLevel,

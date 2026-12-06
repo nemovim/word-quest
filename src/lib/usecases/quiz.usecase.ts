@@ -565,6 +565,7 @@ async function recordQuizResult(
 ): Promise<QuizSolvedFeedback> {
 	if (
 		'quizExcludedByReportId' in currentVoca ||
+		currentVoca.quizExclusionRule != null ||
 		(currentVoca.utilityScore != null &&
 			currentVoca.utilityScore < MIN_RECOMMENDED_UTILITY_SCORE) ||
 		currentVoca.scoreEvaluationDeferred ||

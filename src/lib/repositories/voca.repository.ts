@@ -146,6 +146,7 @@ export async function findPermanentlyExcludedVocaIds(vocaIds?: string[]): Promis
 		...(vocaIds == null ? {} : { _id: { $in: vocaIds } }),
 		$or: [
 			{ quizExcludedByReportId: { $exists: true } },
+			{ quizExclusionRule: { $exists: true } },
 			{ utilityScore: { $type: 'number', $lt: MIN_RECOMMENDED_UTILITY_SCORE } },
 			{ scoreEvaluationDeferred: true }
 		]

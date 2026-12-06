@@ -108,6 +108,7 @@ export function examplePipeline(
 				utilityScore: { $type: 'number', $gte: MIN_RECOMMENDED_UTILITY_SCORE, $lte: 5 },
 				scoreEvaluationDeferred: { $ne: true },
 				quizExcludedByReportId: { $exists: false },
+				quizExclusionRule: { $exists: false },
 				...(cursor
 					? {
 							$or: [

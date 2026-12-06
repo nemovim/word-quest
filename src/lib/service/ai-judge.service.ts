@@ -18,6 +18,7 @@ import {
 } from '$lib/shared/types/general.type';
 import { PARTS_OF_SPEECH } from '$lib/shared/types/voca.type';
 import { fillQuizTemplate } from '$lib/shared/utils/answer.util';
+import { normalizeApostrophes } from '$lib/shared/utils/english-text.util';
 import { isEnglishLexemeSurface } from '$lib/shared/utils/lexeme.util';
 import { sanitizeAiJudgeHintText } from '$lib/shared/utils/quiz-feedback.util';
 
@@ -383,8 +384,13 @@ function buildTemplateFromGeneratedText(
 	sentenceTemplate: string;
 	fillText: string;
 } {
-	const fullSentence = validateFullSentence(generatedText.fullSentence);
-	const answerSurface = validateFillText(generatedText.answerSurface, 'answerSurface');
+	const unifyApostrophes = (text: string) =>
+		languageCode === KOREAN_LANGUAGE_CODE ? text : normalizeApostrophes(text);
+	const fullSentence = validateFullSentence(unifyApostrophes(generatedText.fullSentence));
+	const answerSurface = validateFillText(
+		unifyApostrophes(generatedText.answerSurface),
+		'answerSurface'
+	);
 	const startIndex = findUniqueSurfaceIndex(fullSentence, answerSurface);
 
 	if (languageCode === KOREAN_LANGUAGE_CODE) {

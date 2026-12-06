@@ -9,6 +9,7 @@ import {
 	type ExampleReviewInput
 } from './example-luna-review.ts';
 import { MIN_RECOMMENDED_UTILITY_SCORE } from '../shared/types/general.type.ts';
+import { normalizeApostrophes } from '../shared/utils/english-text.util.ts';
 import { decodeHtmlEntities } from '../shared/utils/html-entity.util.ts';
 
 export type DeferredExampleInput = ExampleReviewInput;
@@ -109,7 +110,13 @@ function validateInput(input: DeferredExampleInput) {
 	}
 }
 
-async function saveApprovedExample(item: DeferredExample, input: DeferredExampleInput) {
+async function saveApprovedExample(item: DeferredExample, rawInput: DeferredExampleInput) {
+	const input = {
+		...rawInput,
+		targetText: normalizeApostrophes(rawInput.targetText),
+		targetSentence: normalizeApostrophes(rawInput.targetSentence),
+		targetAnswer: normalizeApostrophes(rawInput.targetAnswer)
+	};
 	validateInput(input);
 	if (
 		input.targetLang === 'en' &&
@@ -130,7 +137,7 @@ async function saveApprovedExample(item: DeferredExample, input: DeferredExample
 					partOfSpeech: input.partOfSpeech
 				});
 	if (!voca) throw new Error('연결된 단어가 없습니다. 단어를 먼저 추가한 뒤 다시 시도해 주세요.');
-	if (voca.quizExcludedByReportId != null)
+	if (voca.quizExcludedByReportId != null || voca.quizExclusionRule != null)
 		throw new Error('출제 제외된 단어에는 예문을 추가할 수 없습니다.');
 	if (
 		voca.scoreEvaluationDeferred === true ||

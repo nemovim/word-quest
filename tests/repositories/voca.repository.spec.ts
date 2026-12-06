@@ -39,6 +39,7 @@ describe('voca.repository', () => {
 		expect(distinctMock).toHaveBeenCalledWith('_id', {
 			$or: [
 				{ quizExcludedByReportId: { $exists: true } },
+				{ quizExclusionRule: { $exists: true } },
 				{ utilityScore: { $type: 'number', $lt: 2 } },
 				{ scoreEvaluationDeferred: true }
 			]

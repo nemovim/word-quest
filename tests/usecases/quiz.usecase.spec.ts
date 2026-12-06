@@ -342,7 +342,8 @@ describe('quiz.usecase', () => {
 	it.each([
 		{ utilityScore: 1.9 },
 		{ utilityScore: 0 },
-		{ utilityScore: 4, scoreEvaluationDeferred: true }
+		{ utilityScore: 4, scoreEvaluationDeferred: true },
+		{ utilityScore: 4, quizExclusionRule: 'romanized' as const }
 	])('does not save a result for excluded or deferred scoring: %o', async (attributes) => {
 		vi.mocked(VocaRepository.getVocaById).mockResolvedValue(makeVoca(attributes));
 		await expect(passQuizAnswer(baseRequest)).rejects.toThrow('퀴즈에서 제외된 단어');

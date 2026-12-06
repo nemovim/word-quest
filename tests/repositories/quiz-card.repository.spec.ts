@@ -155,6 +155,7 @@ describe('quiz-card.repository', () => {
 			utilityScore: { $gte: 2 },
 			scoreEvaluationDeferred: { $ne: true },
 			quizExcludedByReportId: { $exists: false },
+			quizExclusionRule: { $exists: false },
 			_id: { $nin: ['voca-reviewed'] }
 		});
 		expect(vocaFindMock).toHaveBeenCalledWith({
@@ -162,6 +163,7 @@ describe('quiz-card.repository', () => {
 			utilityScore: { $gte: 2 },
 			scoreEvaluationDeferred: { $ne: true },
 			quizExcludedByReportId: { $exists: false },
+			quizExclusionRule: { $exists: false },
 			_id: { $nin: ['voca-reviewed'] }
 		});
 		expect(quizCardFindMock).toHaveBeenNthCalledWith(1, {

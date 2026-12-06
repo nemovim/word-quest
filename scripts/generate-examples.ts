@@ -13,6 +13,7 @@ import {
 	type ExampleReviewResult
 } from '../src/lib/server/example-luna-review.ts';
 import { resolveGenerationModel } from '../src/lib/server/model-config.ts';
+import { normalizeApostrophes } from '../src/lib/shared/utils/english-text.util.ts';
 import { decodeHtmlEntities } from '../src/lib/shared/utils/html-entity.util.ts';
 import { isEnglishLexemeSurface } from '../src/lib/shared/utils/lexeme.util.ts';
 
@@ -240,7 +241,16 @@ function hasValidTargetForm(example: GeneratedExample, voca: VocaInput): boolean
 
 function normalizeMechanicalFields(example: GeneratedExample, voca: VocaInput): GeneratedExample {
 	if (typeof example !== 'object' || example == null) return example;
-	const normalized = { ...example, targetPronunciation: '' };
+	const normalized = {
+		...example,
+		targetPronunciation: '',
+		...(typeof example.targetSentence === 'string'
+			? { targetSentence: normalizeApostrophes(example.targetSentence) }
+			: {}),
+		...(typeof example.targetAnswer === 'string'
+			? { targetAnswer: normalizeApostrophes(example.targetAnswer) }
+			: {})
+	};
 	if (
 		voca.partOfSpeech === 'noun' &&
 		typeof example?.sourceSentence === 'string' &&

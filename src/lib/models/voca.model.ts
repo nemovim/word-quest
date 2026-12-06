@@ -7,7 +7,7 @@ import {
 	MIN_LEVEL,
 	MIN_UTILITY_SCORE
 } from '$lib/shared/types/general.type';
-import { PARTS_OF_SPEECH } from '$lib/shared/types/voca.type';
+import { PARTS_OF_SPEECH, QUIZ_EXCLUSION_RULES } from '$lib/shared/types/voca.type';
 
 const vocaSchema = new mongoose.Schema({
 	originKey: { type: String, required: true, unique: true },
@@ -42,7 +42,14 @@ const vocaSchema = new mongoose.Schema({
 	scoreReviewCount: { type: Number, required: true, default: 0, min: 0, max: 2 },
 	scoreEvaluatedAt: { type: Date, required: false, default: null },
 	scoreEvaluationDeferred: { type: Boolean, required: false, default: false },
-	quizExcludedByReportId: { type: String, required: false }
+	quizExcludedByReportId: { type: String, required: false },
+	quizExclusionRule: {
+		type: String,
+		required: false,
+		enum: Object.values(QUIZ_EXCLUSION_RULES)
+	},
+	synonymTexts: { type: [String], required: false, default: undefined },
+	synonymsUpdatedAt: { type: Date, required: false, default: null }
 });
 
 vocaSchema.index({ targetLang: 1, sourceText: 1 });

@@ -1,15 +1,23 @@
 import { describe, expect, it } from 'vitest';
 
-import { QUIZ_TEMPLATE_SLOT } from '$lib/shared/types/general.type';
+import { LANGUAGE_CODES, QUIZ_TEMPLATE_SLOT } from '$lib/shared/types/general.type';
 import {
 	fillQuizTemplate,
 	getCloseAnswerDistance,
 	getAnswerInitialHint,
 	getAnswerWordCount,
+	normalizeAnswer,
 	splitQuizTemplate
 } from '$lib/shared/utils/answer.util';
 
 describe('answer.util', () => {
+	it('treats typographic apostrophes like the ASCII apostrophe in English answers', () => {
+		expect(normalizeAnswer('  Children´s   Wear ', LANGUAGE_CODES.EN)).toBe("children's wear");
+		expect(normalizeAnswer('one’s mind', LANGUAGE_CODES.EN)).toBe("one's mind");
+		expect(normalizeAnswer('‘tis', LANGUAGE_CODES.EN)).toBe("'tis");
+		expect(normalizeAnswer('it’s', LANGUAGE_CODES.KO)).toBe('it’s');
+	});
+
 	it('fills templates even when characters are adjacent to the slot', () => {
 		expect.assertions(2);
 

@@ -110,6 +110,7 @@ async function findPreselectedVocas(input: {
 				utilityScore: { $gte: MIN_RECOMMENDED_UTILITY_SCORE },
 				scoreEvaluationDeferred: { $ne: true },
 				quizExcludedByReportId: { $exists: false },
+				quizExclusionRule: { $exists: false },
 				...(input.excludedVocaIds.length === 0 ? {} : { _id: { $nin: input.excludedVocaIds } })
 			};
 			// Keep the indexed equality sort for the bulk of the words.

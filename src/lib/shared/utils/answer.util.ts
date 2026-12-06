@@ -3,15 +3,14 @@ import {
 	QUIZ_TEMPLATE_SLOT,
 	type LanguageCode
 } from '$lib/shared/types/general.type';
+import { normalizeEnglishAnswer } from '$lib/shared/utils/english-text.util';
 
 export function normalizeAnswer(answerText: string, answerLang: LanguageCode): string {
-	const trimmed = answerText.trim().replace(/\s+/g, ' ');
-
 	if (answerLang === LANGUAGE_CODES.EN) {
-		return trimmed.toLowerCase();
+		return normalizeEnglishAnswer(answerText);
 	}
 
-	return trimmed;
+	return answerText.trim().replace(/\s+/g, ' ');
 }
 
 export function fillQuizTemplate(template: string, fillText: string): string {

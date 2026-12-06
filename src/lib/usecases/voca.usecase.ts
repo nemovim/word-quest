@@ -386,7 +386,8 @@ async function searchOptions(sourceText: string, targetLang: LanguageCode): Prom
 	return options.filter(
 		(option) =>
 			(option.utilityScore == null || option.utilityScore >= MIN_RECOMMENDED_UTILITY_SCORE) &&
-			!option.scoreEvaluationDeferred
+			!option.scoreEvaluationDeferred &&
+			option.quizExclusionRule == null
 	);
 }
 

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import mongoose from 'mongoose';
 
+import { normalizeApostrophes } from '../src/lib/shared/utils/english-text.util.ts';
+
 type Example = {
 	sourceSentence: string;
 	sourceAnswer: string;
@@ -46,7 +48,12 @@ export async function saveGeneratedExamples(
 					{ upsert: true }
 				);
 				let saved = 0;
-				for (const example of item.examples) {
+				for (const rawExample of item.examples) {
+					const example = {
+						...rawExample,
+						targetSentence: normalizeApostrophes(rawExample.targetSentence),
+						targetAnswer: normalizeApostrophes(rawExample.targetAnswer)
+					};
 					const identity = {
 						sourceSentenceTemplate: example.sourceSentence.replace(example.sourceAnswer, '{{---}}'),
 						sourceFillText: example.sourceAnswer,

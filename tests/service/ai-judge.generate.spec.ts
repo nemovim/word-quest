@@ -110,6 +110,28 @@ describe('ai-judge.service generate prompt', () => {
 		expect(seed).toMatchObject({ difficultyLevel: 2, utilityScore: 5 });
 	});
 
+	it('stores English example text with ASCII apostrophes', async () => {
+		const seedWithCurlyApostrophe = makeValidSeed();
+		seedWithCurlyApostrophe.examples[0].texts[1] = {
+			languageCode: LANGUAGE_CODES.EN,
+			fullSentence: 'I wrote my friend’s apple yesterday.',
+			answerSurface: 'apple'
+		};
+		sendOpenRouterJsonMock.mockResolvedValue(seedWithCurlyApostrophe);
+		const seed = await generateQuizCardSeed({
+			sourceText: '사과',
+			sourceDefinition: '과일',
+			partOfSpeech: PARTS_OF_SPEECH.NOUN,
+			targetLang: LANGUAGE_CODES.EN,
+			targetText: 'apple',
+			targetDefinition: 'fruit'
+		});
+		expect(buildQuizCardCreate('voca-id', LANGUAGE_CODES.EN, seed).examples[0]).toMatchObject({
+			targetSentenceTemplate: "I wrote my friend's {{---}} yesterday.",
+			targetFillText: 'apple'
+		});
+	});
+
 	it('keeps the selected pronunciation in the generated seed and saved card payload', async () => {
 		reviewExampleWithLunaMock.mockResolvedValue({
 			accepted: true,

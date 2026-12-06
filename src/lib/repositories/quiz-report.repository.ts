@@ -16,6 +16,7 @@ import ReviewModel from '$lib/models/review.model';
 import VocaModel from '$lib/models/voca.model';
 import { QUIZ_REPORT_APPLY_SECTIONS } from '$lib/shared/types/quiz-report.type';
 import { normalizeAnswer } from '$lib/shared/utils/answer.util';
+import { normalizeApostrophes } from '$lib/shared/utils/english-text.util';
 import { toPojo } from '$lib/shared/utils/general.util';
 
 const UNRESOLVED = {
@@ -131,7 +132,7 @@ export async function applyQuizReportProposal(input: {
 						sourceText: input.draft.proposedVoca.sourceText,
 						sourceDefinition: input.draft.proposedVoca.sourceDefinition,
 						partOfSpeech: input.draft.proposedVoca.partOfSpeech,
-						targetText: input.draft.proposedVoca.targetText,
+						targetText: normalizeApostrophes(input.draft.proposedVoca.targetText),
 						targetDefinition: input.draft.proposedVoca.targetDefinition
 					}
 				: {}),
@@ -143,7 +144,13 @@ export async function applyQuizReportProposal(input: {
 				: {})
 		};
 		const proposedExample = sections.has(QUIZ_REPORT_APPLY_SECTIONS.EXAMPLE)
-			? input.draft.proposedExample
+			? {
+					...input.draft.proposedExample,
+					targetSentenceTemplate: normalizeApostrophes(
+						input.draft.proposedExample.targetSentenceTemplate
+					),
+					targetFillText: normalizeApostrophes(input.draft.proposedExample.targetFillText)
+				}
 			: input.expectedExample;
 		const vocaChanged = !matchesVocaSnapshot(proposedVoca, input.expectedVoca);
 		const exampleChanged = !matchesExample(proposedExample, input.expectedExample);

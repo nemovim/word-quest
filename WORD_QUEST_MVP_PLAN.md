@@ -91,7 +91,8 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
 - New cards are served only when nothing is due.
 - New-card candidates must:
   - Have both `difficultyLevel` and `utilityScore`, with `utilityScore >= 2`.
-  - Not be score-deferred, report-pending, or excluded by a report.
+  - Not be score-deferred, report-pending, excluded by a report, or excluded by a rule
+    (`quizExclusionRule`; see `README.md`).
   - Have at least one example.
 - Difficulty window: `trunc(currentLevel) ± 1`, clamped to `1..10`.
 - The batch is split as evenly as possible into easy (`base - 1`), current (`base`)
