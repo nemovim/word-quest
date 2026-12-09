@@ -39,6 +39,20 @@ const XML = `<?xml version="1.0" encoding="UTF-8"?>
       <Lemma writtenForm="large" partOfSpeech="s"/>
       <Sense id="s9" synset="syn-big-a"/>
     </LexicalEntry>
+    <LexicalEntry id="oewn-go-v">
+      <Lemma writtenForm="go" partOfSpeech="v"/>
+      <Form writtenForm="went"/>
+      <Form writtenForm="gone"/>
+      <Sense id="s10" synset="syn-move-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="oewn-go_up-v">
+      <Lemma writtenForm="go up" partOfSpeech="v"/>
+      <Sense id="s11" synset="syn-increase-v"/>
+    </LexicalEntry>
+    <LexicalEntry id="oewn-increase-v">
+      <Lemma writtenForm="increase" partOfSpeech="v"/>
+      <Sense id="s12" synset="syn-increase-v"/>
+    </LexicalEntry>
   </Lexicon>
 </LexicalResource>`;
 
@@ -56,6 +70,13 @@ describe('wordnet synonyms', () => {
 
 	it('does not mix parts of speech', () => {
 		expect(lookupSynonyms(index, 'decide', 'noun').lemmas).toEqual(['choice']);
+	});
+
+	it('includes phrasal verb forms using the dictionary forms of the first verb', () => {
+		expect(lookupSynonyms(index, 'increase', 'verb')).toMatchObject({
+			lemmas: ['go up'],
+			texts: ['go up', 'gone up', 'went up']
+		});
 	});
 
 	it('treats satellite adjectives as adjectives', () => {

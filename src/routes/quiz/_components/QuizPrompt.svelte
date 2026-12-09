@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { QuizEncounter } from '$lib/shared/types/quiz.type';
-	import type { QuizResult, WrongResult } from '../quiz-result';
+	import type { QuizAnswerReview, QuizResult, WrongResult } from '../quiz-result';
 
+	import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 	import { QUIZ_REPORT_ISSUES, type QuizReportIssue } from '$lib/shared/types/quiz-report.type';
 	import { splitQuizTemplate } from '$lib/shared/utils/answer.util';
 
@@ -15,8 +16,7 @@
 		errorMessage,
 		pendingMessage,
 		onCheck,
-		onPass,
-		onJudge
+		onPass
 	}: {
 		encounter: QuizEncounter;
 		onReport: (issues: QuizReportIssue[], details: string) => Promise<void>;
@@ -26,15 +26,17 @@
 		isSubmitting: boolean;
 		errorMessage: string;
 		pendingMessage: string;
-		onCheck: (answerText: string, passOnWrong: boolean) => Promise<QuizResult>;
+		onCheck: (
+			answerText: string,
+			passOnWrong: boolean,
+			review?: QuizAnswerReview
+		) => Promise<QuizResult>;
 		onPass: () => Promise<void>;
-		onJudge: (answerText: string, regenerate: boolean) => Promise<void>;
 	} = $props();
 
 	let answerText = $state('');
 	let wrongAttemptCount = $state(0);
 	const maxWrongAttempts = 5;
-	const showAiHelp = false;
 	let lastSubmittedAnswer = $state('');
 	let localErrorMessage = $state('');
 	let answerInput = $state<HTMLInputElement | null>(null);
@@ -61,6 +63,10 @@
 	let lastExampleId = $state('');
 
 	const answerParts = $derived(splitQuizTemplate(encounter.answerTemplate));
+	const hasNewAnswer = $derived(answerText.trim() !== '');
+	const canReviewPrevious = $derived(
+		wrongResult?.canRecheck === true && lastSubmittedAnswer !== ''
+	);
 	const promptParts = $derived({
 		...splitQuizTemplate(encounter.promptTemplate),
 		text: encounter.promptFillText
@@ -87,7 +93,7 @@
 		void answerInput?.focus();
 	});
 
-	async function submitAnswer(): Promise<void> {
+	async function submitAnswer(review?: QuizAnswerReview): Promise<void> {
 		const submittedAnswer = answerText.trim();
 		if (submittedAnswer === '') {
 			localErrorMessage = '답을 먼저 입력해 주세요.';
@@ -99,13 +105,18 @@
 		answerInput?.style.removeProperty('width');
 
 		try {
-			const result = await onCheck(submittedAnswer, wrongAttemptCount + 1 >= maxWrongAttempts);
+			const result = await onCheck(
+				submittedAnswer,
+				wrongAttemptCount + 1 >= maxWrongAttempts,
+				review
+			);
 			if (result.status === 'wrong') {
 				lastSubmittedAnswer = submittedAnswer;
 				// A synonym that does not fit the sentence does not use up an attempt.
 				if (!result.isSynonym) wrongAttemptCount += 1;
 			}
 		} catch {
+			if (review === 'new' && answerText === '') answerText = submittedAnswer;
 			// parent callback already set the visible error state
 		}
 	}
@@ -127,11 +138,15 @@
 		}
 	}
 
-	async function judgeAnswer(regenerate = false): Promise<void> {
-		if (lastSubmittedAnswer === '') return;
+	async function requestAnswerReview(): Promise<void> {
+		if (hasNewAnswer) {
+			await submitAnswer('new');
+			return;
+		}
+		if (!canReviewPrevious) return;
 		localErrorMessage = '';
 		try {
-			await onJudge(lastSubmittedAnswer, regenerate);
+			await onCheck(lastSubmittedAnswer, false, 'previous');
 		} catch {
 			// parent callback already set the visible error state
 		}
@@ -300,6 +315,16 @@
 			>
 			<button class="button" type="submit" disabled={isSubmitting}>확인하기</button>
 		</form>
+		{#if encounter.answerLang === LANGUAGE_CODES.EN && (hasNewAnswer || canReviewPrevious)}
+			<button
+				type="button"
+				class="button secondary"
+				onclick={requestAnswerReview}
+				disabled={isSubmitting}
+			>
+				{hasNewAnswer ? 'AI로 답안 확인' : '답안 재검토'}
+			</button>
+		{/if}
 		<div class="feedback-notes">
 			{#if wrongResult}
 				<aside class="game-card wrong-answer" class:synonym={wrongResult.isSynonym} role="status">
@@ -329,25 +354,6 @@
 							{/if}
 							{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
 						</div>
-					{/if}
-					{#if showAiHelp && wrongResult.canJudge}
-						<button
-							type="button"
-							class="button secondary"
-							onclick={() => judgeAnswer(false)}
-							disabled={isSubmitting}
-						>
-							AI에게 이유 묻기
-						</button>
-					{:else if showAiHelp && wrongResult.canRegenerate}
-						<button
-							type="button"
-							class="button secondary"
-							onclick={() => judgeAnswer(true)}
-							disabled={isSubmitting}
-						>
-							AI 답변 다시 생성
-						</button>
 					{/if}
 				</aside>
 			{/if}

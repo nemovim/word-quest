@@ -31,4 +31,19 @@ describe('synonym-answer.util', () => {
 		);
 		expect(findSynonymCandidate('sanctioned', ['authorize'], ['approve'])).toBeNull();
 	});
+
+	it.each([
+		['rose', 'rise'],
+		['went up', 'go up'],
+		['came back', 'come back'],
+		['spoke to', 'speak to'],
+		['got better', 'get better']
+	])('matches %s to the irregular candidate %s', (answer, candidate) => {
+		expect(matchesSynonymCandidate(answer, candidate)).toBe(true);
+	});
+
+	it('keeps the particle when matching an irregular phrasal verb', () => {
+		expect(matchesSynonymCandidate('went down', 'go up')).toBe(false);
+		expect(matchesSynonymCandidate('went', 'go up')).toBe(false);
+	});
 });

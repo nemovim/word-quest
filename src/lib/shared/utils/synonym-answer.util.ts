@@ -20,7 +20,16 @@ const IRREGULAR_BASES: Record<string, string> = {
 	does: 'do',
 	did: 'do',
 	done: 'do',
-	doing: 'do'
+	doing: 'do',
+	came: 'come',
+	got: 'get',
+	gotten: 'get',
+	rose: 'rise',
+	risen: 'rise',
+	spoke: 'speak',
+	spoken: 'speak',
+	went: 'go',
+	gone: 'go'
 };
 
 /**
@@ -42,7 +51,7 @@ function tokenBases(token: string): Set<string> {
 	return bases;
 }
 
-/** The answer is the candidate itself or a regular inflection of it, word by word. */
+/** The answer is the candidate itself or an inflection of it, word by word. */
 export function matchesSynonymCandidate(normalizedAnswer: string, candidate: string): boolean {
 	const answerTokens = normalizedAnswer.split(' ');
 	const candidateTokens = candidate.split(' ');

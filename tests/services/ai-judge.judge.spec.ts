@@ -10,7 +10,7 @@ vi.mock('$lib/server/ai/openrouter', () => ({
 
 import { makeQuizEncounter } from '../helpers/factories';
 
-import { judgeAnswer } from '$lib/services/ai-judge.service';
+import { judgeAnswer, judgeSynonymAnswer } from '$lib/services/ai-judge.service';
 import { AI_JUDGE_REASON_CODES, QUIZ_TEMPLATE_SLOT } from '$lib/shared/types/general.type';
 import { AI_JUDGE_REASON_FALLBACK_HINTS } from '$lib/shared/utils/quiz-feedback.util';
 
@@ -65,5 +65,17 @@ describe('ai-judge.service judge prompt', () => {
 			AI_JUDGE_REASON_FALLBACK_HINTS[AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER]
 		);
 		expect(result.hintText).not.toContain('apple');
+	});
+
+	it('reviews a proposed alternative without assuming it is a dictionary synonym', async () => {
+		await judgeSynonymAnswer(makeEncounter(), 'apple', 'pear');
+
+		const [request] = sendOpenRouterJsonMock.mock.calls[0] ?? [];
+		expect(request?.messages[0]?.content).toContain('proposed alternative');
+		expect(JSON.parse(request?.messages[1]?.content ?? '{}')).toMatchObject({
+			correct: 'apple',
+			answerSentence: 'I ate apple.',
+			userAnswer: 'pear'
+		});
 	});
 });

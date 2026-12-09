@@ -9,7 +9,7 @@
 	import type { BattleView, CombatUpdate, PlayerHealth } from '$lib/shared/types/combat.type';
 	import type { QuizReportIssue } from '$lib/shared/types/quiz-report.type';
 	import type { QuizEncounter, QuizPageData } from '$lib/shared/types/quiz.type';
-	import type { QuizResult, SolvedResult, WrongResult } from '../quiz-result';
+	import type { QuizAnswerReview, QuizResult, SolvedResult, WrongResult } from '../quiz-result';
 
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -51,6 +51,7 @@
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
 	let alive = true;
 	let turnId = $state('');
+	let lastCheckActionId: string | undefined;
 	let currentEncounter = $state<QuizEncounter | null>(null);
 	let result = $state<QuizResult | null>(null);
 	const answerParts = $derived(
@@ -61,7 +62,7 @@
 	let errorMessage = $state('');
 	// An exact or plain wrong check returns quickly; a slow one is an AI synonym verdict.
 	const SLOW_CHECK = { message: '비슷한 뜻의 단어인지 AI에게 확인하는 중이에요…', afterMs: 600 };
-	const SLOW_JUDGE = { message: 'AI에게 이유를 묻는 중이에요…', afterMs: 0 };
+	const SLOW_REVIEW = { message: '이 답안이 문맥에 맞는지 확인하는 중이에요…', afterMs: 0 };
 	/** Shown while a slow request is still running (e.g. an AI synonym verdict). */
 	let pendingMessage = $state('');
 
@@ -149,6 +150,7 @@
 			remainingQueue = next.encounters;
 			currentEncounter = remainingQueue.shift() ?? null;
 			turnId = crypto.randomUUID();
+			lastCheckActionId = undefined;
 			errorMessage = '';
 		} catch (error) {
 			errorMessage = error instanceof Error ? error.message : '문제를 불러오지 못했어요.';
@@ -163,6 +165,7 @@
 	function resetTurn(): void {
 		result = null;
 		errorMessage = '';
+		lastCheckActionId = undefined;
 	}
 
 	async function moveToNextEncounter(): Promise<void> {
@@ -190,12 +193,7 @@
 	}
 
 	async function postQuiz<T>(
-		path:
-			| '/api/quiz/batch'
-			| '/api/quiz/check'
-			| '/api/quiz/pass'
-			| '/api/quiz/judge'
-			| '/api/quiz/report',
+		path: '/api/quiz/batch' | '/api/quiz/check' | '/api/quiz/pass' | '/api/quiz/report',
 		payload: unknown
 	): Promise<T> {
 		const response = await fetch(path, {
@@ -240,8 +238,13 @@
 		}
 	}
 
-	async function checkAnswer(answerText: string, passOnWrong: boolean): Promise<QuizResult> {
-		if (currentEncounter == null || player?.hp === 0) {
+	async function checkAnswer(
+		answerText: string,
+		passOnWrong: boolean,
+		review?: QuizAnswerReview
+	): Promise<QuizResult> {
+		const actionId = review === 'previous' ? lastCheckActionId : crypto.randomUUID();
+		if (currentEncounter == null || player?.hp === 0 || actionId == null) {
 			throw new Error('풀고 있는 문제가 없습니다.');
 		}
 
@@ -256,16 +259,18 @@
 						...getBasePayload(encounter),
 						answerText,
 						passOnWrong,
-						actionId: crypto.randomUUID(),
+						actionId,
+						...(review == null ? {} : { recheck: true }),
 						isRetry: isRetrying
 					}
 				);
 				result = response;
+				lastCheckActionId = actionId;
 				if (response.status === 'wrong' && !response.isSynonym) isRetrying = true;
 				if (response.combat) applyCombat(response.combat);
 				return result;
 			},
-			SLOW_CHECK
+			review == null ? SLOW_CHECK : SLOW_REVIEW
 		);
 	}
 
@@ -283,26 +288,6 @@
 			result = response;
 			applyCombat(response.combat);
 		});
-	}
-
-	async function judgeCurrentAnswer(answerText: string, regenerate: boolean): Promise<void> {
-		if (currentEncounter == null || player?.hp === 0) {
-			return;
-		}
-
-		const encounter = currentEncounter;
-
-		await runSubmission(
-			'AI 설명을 요청하지 못했습니다.',
-			async () => {
-				result = await postQuiz<WrongResult>('/api/quiz/judge', {
-					...getBasePayload(encounter),
-					answerText,
-					regenerate
-				});
-			},
-			SLOW_JUDGE
-		);
 	}
 
 	async function reportCurrentEncounter(issues: QuizReportIssue[], details: string): Promise<void> {
@@ -383,7 +368,6 @@
 				{pendingMessage}
 				onCheck={checkAnswer}
 				onPass={passCurrentCard}
-				onJudge={judgeCurrentAnswer}
 				onReport={reportCurrentEncounter}
 			/>
 		{/key}

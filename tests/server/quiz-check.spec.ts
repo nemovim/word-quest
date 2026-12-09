@@ -95,3 +95,42 @@ it('records a final miss when the player runs out of health', async () => {
 	expect(await response.json()).toMatchObject({ status: 'wrong', correctAnswer: 'apple' });
 	expect(passQuizAnswer).toHaveBeenCalledOnce();
 });
+
+it('passes an explicit recheck through the standard correct-answer reward path', async () => {
+	vi.clearAllMocks();
+	const user = makeUser();
+	const word = makeVoca();
+	const exploration = {} as Awaited<ReturnType<typeof readExploration>>;
+	vi.mocked(readExploration).mockResolvedValue(exploration);
+	vi.mocked(getVocaById).mockResolvedValue(word);
+	vi.mocked(checkQuizAnswer).mockResolvedValue({
+		status: 'correct',
+		acceptedAnswer: 'pome'
+	} as Awaited<ReturnType<typeof checkQuizAnswer>>);
+	vi.mocked(rewardStudy).mockResolvedValue({} as Awaited<ReturnType<typeof rewardStudy>>);
+	const request = new Request('http://localhost/api/quiz/check', {
+		method: 'POST',
+		body: JSON.stringify({
+			sessionId: 'session',
+			actionId: 'attempt',
+			vocaId: word._id,
+			quizExampleId: 'example-1',
+			promptLang: 'ko',
+			answerLang: 'en',
+			answerText: 'pome',
+			recheck: true
+		})
+	});
+
+	const response = await POST({ locals: { user }, request } as Parameters<typeof POST>[0]);
+
+	expect(await response.json()).toMatchObject({ status: 'correct', acceptedAnswer: 'pome' });
+	expect(checkQuizAnswer).toHaveBeenCalledWith(expect.objectContaining({ recheck: true }), word);
+	expect(rewardStudy).toHaveBeenCalledExactlyOnceWith(
+		user,
+		'session:attempt',
+		'session',
+		exploration
+	);
+	expect(hurtPlayer).not.toHaveBeenCalled();
+});

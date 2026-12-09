@@ -1,3 +1,5 @@
+export type QuizAnswerReview = 'new' | 'previous';
+
 export type WrongResult = {
 	correctAnswer?: string;
 	pronunciationText?: string;
@@ -10,6 +12,7 @@ export type WrongResult = {
 	spellingDistance?: number | null;
 	canJudge: boolean;
 	canRegenerate: boolean;
+	canRecheck?: boolean;
 	isSynonym?: boolean;
 };
 

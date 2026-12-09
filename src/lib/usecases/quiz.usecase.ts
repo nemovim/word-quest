@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+
+import { error } from '@sveltejs/kit';
+
 import type { AnswerMemo } from '$lib/shared/types/answer-memo.type';
 import type { QuizCard, QuizExample } from '$lib/shared/types/quiz-card.type';
 import type { QuizEncounter, QuizPageData } from '$lib/shared/types/quiz.type';
@@ -95,6 +99,7 @@ type QuizWrongFeedback = {
 	spellingDistance: number | null;
 	canJudge: boolean;
 	canRegenerate: boolean;
+	canRecheck?: boolean;
 	/** A synonym that does not fit the sentence: retry without penalty. */
 	isSynonym: boolean;
 };
@@ -709,21 +714,37 @@ async function findAnswerSynonym(
 	);
 }
 
-/** Cached or fresh AI verdict on a synonym answer; null when the AI call fails. */
-async function judgeSynonymCandidate(
-	request: QuizTarget & { answerText: string },
-	currentExample: QuizExample,
-	judgePrompt: QuizJudgePrompt,
-	correctAnswerText: string,
-	normalizedAnswerText: string
+function getJudgeContentKey(judgePrompt: QuizJudgePrompt, correctAnswerText: string): string {
+	return createHash('sha256')
+		.update(JSON.stringify([judgePrompt, correctAnswerText]))
+		.digest('hex');
+}
+
+async function findCurrentJudgeMemo(
+	request: QuizTarget,
+	normalizedAnswerText: string,
+	exampleContentKey: string
 ): Promise<AnswerMemo | null> {
 	const cachedMemo = await findCachedJudge(
-		currentExample._id,
+		request.quizExampleId,
 		request.promptLang,
 		request.answerLang,
 		normalizedAnswerText
 	);
+	return cachedMemo?.exampleContentKey != null && cachedMemo.exampleContentKey !== exampleContentKey
+		? null
+		: cachedMemo;
+}
 
+/** Cached or fresh contextual verdict; null when the AI call fails. */
+async function judgeSynonymCandidate(
+	request: QuizTarget & { answerText: string },
+	judgePrompt: QuizJudgePrompt,
+	correctAnswerText: string,
+	normalizedAnswerText: string,
+	exampleContentKey: string,
+	cachedMemo: AnswerMemo | null
+): Promise<AnswerMemo | null> {
 	if (cachedMemo?.synonymJudged) {
 		return cachedMemo;
 	}
@@ -736,10 +757,11 @@ async function judgeSynonymCandidate(
 		);
 		return await saveJudgeResult({
 			vocaId: request.vocaId,
-			quizExampleId: currentExample._id,
+			quizExampleId: request.quizExampleId,
 			promptLang: request.promptLang,
 			answerLang: request.answerLang,
 			normalizedAnswerText,
+			exampleContentKey,
 			...judgedResult,
 			retryCount: 1,
 			synonymJudged: true
@@ -760,6 +782,7 @@ export async function checkQuizAnswer(
 		answerText: string;
 		isRetry?: boolean;
 		passOnWrong?: boolean;
+		recheck?: boolean;
 		onUserUpdated?: (user: User) => void;
 	},
 	loadedVoca?: Voca
@@ -781,23 +804,39 @@ export async function checkQuizAnswer(
 		);
 	}
 
-	const synonym = await findAnswerSynonym(
-		currentVoca,
-		request.answerLang,
-		normalizedAnswerText,
-		correctAnswerText
-	);
+	const recheck = request.recheck === true;
+	const canReviewAnswer =
+		request.answerLang === LANGUAGE_CODES.EN &&
+		normalizedAnswerText.length > 0 &&
+		request.answerText.trim().length <= 500;
+	if (recheck && !canReviewAnswer) error(400, '재검토할 영어 답안을 확인해 주세요.');
 
-	let synonymMemo: AnswerMemo | null = null;
+	const exampleContentKey = getJudgeContentKey(judgePrompt, correctAnswerText);
+	let currentMemo = await findCurrentJudgeMemo(request, normalizedAnswerText, exampleContentKey);
+	const cachedAcceptance =
+		currentMemo?.synonymJudged === true &&
+		currentMemo.reasonCode === AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER &&
+		currentMemo.exampleContentKey === exampleContentKey;
+	const synonym = cachedAcceptance
+		? null
+		: await findAnswerSynonym(
+				currentVoca,
+				request.answerLang,
+				normalizedAnswerText,
+				correctAnswerText
+			);
 
-	if (synonym != null) {
-		synonymMemo = await judgeSynonymCandidate(
+	if (cachedAcceptance || synonym != null || recheck) {
+		const synonymMemo = await judgeSynonymCandidate(
 			request,
-			currentExample,
 			judgePrompt,
 			correctAnswerText,
-			normalizedAnswerText
+			normalizedAnswerText,
+			exampleContentKey,
+			recheck && currentMemo?.exampleContentKey == null ? null : currentMemo
 		);
+		if (recheck && synonymMemo == null)
+			error(503, '답안을 재검토하지 못했습니다. 다시 시도해 주세요.');
 
 		if (synonymMemo?.reasonCode === AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER) {
 			return recordQuizResult(
@@ -813,31 +852,29 @@ export async function checkQuizAnswer(
 
 		// A synonym in the wrong form or context is a free retry; a clearly different
 		// meaning (WordNet lists every sense of a word) is graded as a normal wrong answer.
-		if (synonymMemo?.reasonCode !== AI_JUDGE_REASON_CODES.MEANING) {
+		if (synonym != null && synonymMemo?.reasonCode !== AI_JUDGE_REASON_CODES.MEANING) {
 			return buildSynonymRetryFeedback(synonymMemo, correctAnswerText);
 		}
+		currentMemo = synonymMemo ?? currentMemo;
 	}
 
 	if (request.passOnWrong) {
 		return recordQuizResult(request, 'pass', currentVoca, currentExample, correctAnswerText, now);
 	}
 
-	const currentMemo =
-		synonymMemo ??
-		(await findCachedJudge(
-			currentExample._id,
-			request.promptLang,
-			request.answerLang,
-			normalizedAnswerText
-		));
-
-	return buildWrongFeedback(
-		currentMemo,
-		currentMemo == null || (!currentMemo.synonymJudged && currentMemo.retryCount < 1),
-		correctAnswerText,
-		request.answerText,
-		request.answerLang
-	);
+	const canRecheck =
+		canReviewAnswer &&
+		(!currentMemo?.synonymJudged || (currentMemo.exampleContentKey == null && synonym == null));
+	return {
+		...buildWrongFeedback(
+			currentMemo,
+			currentMemo == null || (!currentMemo.synonymJudged && currentMemo.retryCount < 1),
+			correctAnswerText,
+			request.answerText,
+			request.answerLang
+		),
+		...(canRecheck ? { canRecheck: true } : {})
+	};
 }
 
 export async function revealQuizAnswer(request: QuizTarget) {
@@ -879,12 +916,8 @@ export async function judgeQuizAnswer(request: {
 }) {
 	const { currentExample, correctAnswerText, judgePrompt } = await loadQuizTargetContext(request);
 	const normalizedAnswerText = normalizeAnswer(request.answerText, request.answerLang);
-	const cachedMemo = await findCachedJudge(
-		currentExample._id,
-		request.promptLang,
-		request.answerLang,
-		normalizedAnswerText
-	);
+	const exampleContentKey = getJudgeContentKey(judgePrompt, correctAnswerText);
+	const cachedMemo = await findCurrentJudgeMemo(request, normalizedAnswerText, exampleContentKey);
 
 	if (cachedMemo?.synonymJudged) {
 		return cachedMemo.reasonCode === AI_JUDGE_REASON_CODES.MEANING
@@ -925,6 +958,7 @@ export async function judgeQuizAnswer(request: {
 		promptLang: request.promptLang,
 		answerLang: request.answerLang,
 		normalizedAnswerText,
+		exampleContentKey,
 		...judgedResult,
 		retryCount: (cachedMemo?.retryCount ?? 0) + 1,
 		synonymJudged: false

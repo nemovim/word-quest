@@ -46,6 +46,7 @@ function mockBaseReads() {
 	vi.spyOn(VocaRepository, 'updateVocaDifficultyIfCurrent').mockResolvedValue(makeVoca());
 	vi.spyOn(VocaRepository, 'findPermanentlyExcludedVocaIds').mockResolvedValue([]);
 	vi.spyOn(VocaRepository, 'findOtherTargetTextsBySourceText').mockResolvedValue([]);
+	vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
 	vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(makeReview());
 	vi.spyOn(ReviewRepository, 'findReviewVocaIdsByUser').mockResolvedValue(['voca-1']);
 	vi.spyOn(ReviewRepository, 'countAnsweredReviewsByVoca').mockResolvedValue(1);
@@ -164,6 +165,7 @@ describe('quiz.usecase', () => {
 			spellingDistance: null,
 			initialHint: 'a…',
 			canJudge: true,
+			canRecheck: true,
 			canRegenerate: false,
 			isSynonym: false
 		});
@@ -644,6 +646,7 @@ describe('quiz.usecase', () => {
 			promptLang: 'ko',
 			answerLang: 'en',
 			normalizedAnswerText: 'apples',
+			exampleContentKey: expect.any(String),
 			reasonCode: AI_JUDGE_REASON_CODES.TENSE,
 			hintText: 'tense mismatch',
 			retryCount: 1,
@@ -689,6 +692,7 @@ describe('quiz.usecase', () => {
 			promptLang: 'ko',
 			answerLang: 'en',
 			normalizedAnswerText: 'apples',
+			exampleContentKey: expect.any(String),
 			reasonCode: AI_JUDGE_REASON_CODES.NUMBER,
 			hintText: 'new explanation',
 			retryCount: 2,
@@ -748,6 +752,102 @@ describe('quiz.usecase', () => {
 			vi.mocked(VocaRepository.findOtherTargetTextsBySourceText).mockResolvedValue(targets);
 			vi.mocked(VocaRepository.getVocaById).mockResolvedValue(makeVoca({ synonymTexts }));
 		}
+
+		it('rechecks an unlisted answer only on request and reuses the accepted verdict thereafter', async () => {
+			vi.mocked(VocaRepository.getVocaById).mockResolvedValue(
+				makeVoca({ sourceText: '끝나다', targetText: 'finish' })
+			);
+			vi.mocked(QuizCardRepository.findQuizCardByVocaId).mockResolvedValue(
+				makeQuizCard({
+					examples: [
+						makeQuizExample({
+							sourceSentenceTemplate: '회의가 다섯 시에 {{---}}.',
+							sourceFillText: '끝났다',
+							targetSentenceTemplate: 'The meeting {{---}} at five.',
+							targetFillText: 'finished'
+						})
+					]
+				})
+			);
+			const judge = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER,
+				hintText: '조금 더 일상적인 표현이에요.'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) => {
+				const saved = makeAnswerMemo(memo);
+				vi.mocked(AnswerMemoService.findCachedJudge).mockResolvedValue(saved);
+				return saved;
+			});
+
+			const request = { ...baseRequest, answerText: 'wrapped up' };
+			expect(await checkQuizAnswer(request)).toMatchObject({ status: 'wrong', canRecheck: true });
+			expect(judge).not.toHaveBeenCalled();
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+
+			const result = await checkQuizAnswer({ ...request, recheck: true });
+			expect(result).toMatchObject({ status: 'correct', acceptedAnswer: 'wrapped up' });
+			expect(await checkQuizAnswer(request)).toMatchObject({
+				status: 'correct',
+				acceptedAnswer: 'wrapped up'
+			});
+
+			expect(judge).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({ answerTemplate: 'The meeting {{---}} at five.' }),
+				'finished',
+				'wrapped up'
+			);
+		});
+
+		it('ignores a contextual acceptance from an older version of the example', async () => {
+			vi.mocked(AnswerMemoService.findCachedJudge).mockResolvedValue(
+				makeAnswerMemo({
+					exampleContentKey: 'older-example',
+					reasonCode: AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER,
+					synonymJudged: true
+				})
+			);
+			const judge = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer');
+
+			expect(await checkQuizAnswer({ ...baseRequest, answerText: 'pear' })).toMatchObject({
+				status: 'wrong',
+				canRecheck: true
+			});
+			expect(judge).not.toHaveBeenCalled();
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+		});
+
+		it('keeps a rejected unlisted answer wrong and caches the verdict', async () => {
+			const judge = vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockResolvedValue({
+				reasonCode: AI_JUDGE_REASON_CODES.CONTEXT,
+				hintText: '문맥에 어울리지 않아요.'
+			});
+			vi.spyOn(AnswerMemoService, 'saveJudgeResult').mockImplementation(async (memo) => {
+				const saved = makeAnswerMemo(memo);
+				vi.mocked(AnswerMemoService.findCachedJudge).mockResolvedValue(saved);
+				return saved;
+			});
+			const request = { ...baseRequest, answerText: 'pear', recheck: true };
+
+			expect(await checkQuizAnswer(request)).toMatchObject({ status: 'wrong', isSynonym: false });
+			expect(await checkQuizAnswer(request)).not.toHaveProperty('canRecheck');
+			expect(judge).toHaveBeenCalledOnce();
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+		});
+
+		it('lets an unavailable recheck be retried without recording a pass', async () => {
+			vi.spyOn(AiJudgeService, 'judgeSynonymAnswer').mockRejectedValue(new Error('timeout'));
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+
+			await expect(
+				checkQuizAnswer({
+					...baseRequest,
+					answerText: 'pear',
+					recheck: true,
+					passOnWrong: true
+				})
+			).rejects.toMatchObject({ status: 503 });
+			expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
+		});
 
 		it('accepts a synonym the AI judges fit for the sentence and records it as correct', async () => {
 			mockSynonyms(['pome']);

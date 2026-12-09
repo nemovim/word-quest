@@ -139,6 +139,17 @@ export function lookupSynonyms(
 			lemmas.add(member.lemma);
 			texts.add(member.lemma);
 			for (const form of member.forms) if (form !== target) texts.add(form);
+
+			const verbEnd = member.lemma.indexOf(' ');
+			if (pos !== 'verb' || verbEnd === -1) continue;
+			const verb = member.lemma.slice(0, verbEnd);
+			const particle = member.lemma.slice(verbEnd);
+			for (const entry of index.entriesByKey.get(`verb:${verb}`) ?? []) {
+				for (const form of entry.forms) {
+					const phrase = form + particle;
+					if (phrase !== target) texts.add(phrase);
+				}
+			}
 		}
 	}
 

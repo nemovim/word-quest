@@ -11,6 +11,7 @@ type QuizActionPayload = {
 	answerText?: string;
 	isRetry?: boolean;
 	passOnWrong?: boolean;
+	recheck?: boolean;
 	regenerate?: boolean;
 	issues?: unknown;
 	details?: string;
@@ -39,7 +40,8 @@ export async function parseCheckPayload(request: Request) {
 	if (
 		typeof payload.answerText !== 'string' ||
 		(payload.isRetry != null && typeof payload.isRetry !== 'boolean') ||
-		(payload.passOnWrong != null && typeof payload.passOnWrong !== 'boolean')
+		(payload.passOnWrong != null && typeof payload.passOnWrong !== 'boolean') ||
+		(payload.recheck != null && typeof payload.recheck !== 'boolean')
 	) {
 		throw new Error('Invalid quiz check request.');
 	}
@@ -49,7 +51,8 @@ export async function parseCheckPayload(request: Request) {
 		...parseQuizTarget(payload),
 		answerText: payload.answerText,
 		isRetry: payload.isRetry ?? false,
-		passOnWrong: payload.passOnWrong === true
+		passOnWrong: payload.passOnWrong === true,
+		...(payload.recheck === true ? { recheck: true } : {})
 	};
 }
 

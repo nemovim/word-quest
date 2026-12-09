@@ -12,10 +12,12 @@ export type AnswerMemoCreate = {
 	promptLang: LanguageCode;
 	answerLang: LanguageCode;
 	normalizedAnswerText: string;
+	/** Identifies the prompt and answer text used for this verdict. */
+	exampleContentKey?: string;
 	reasonCode: AiJudgeReasonCode;
 	hintText: string;
 	retryCount: number;
-	/** Judged as a synonym candidate: alternateAnswer then means the answer was accepted. */
+	/** Judged in context: alternateAnswer then means the answer was accepted. */
 	synonymJudged?: boolean;
 };
 

@@ -17,6 +17,7 @@ const answerMemoSchema = new mongoose.Schema(
 			enum: Object.values(LANGUAGE_CODES)
 		},
 		normalizedAnswerText: { type: String, required: true },
+		exampleContentKey: String,
 		reasonCode: {
 			type: String,
 			required: true,
