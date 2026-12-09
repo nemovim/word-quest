@@ -19,6 +19,7 @@ const reviewSchema = new mongoose.Schema(
 		reviewStage: { type: Number, required: true, default: 0 },
 		dueAt: { type: Date, required: true },
 		lastReviewedAt: { type: Date, required: true },
+		lastQuizExampleId: String,
 		correctCount: { type: Number, required: true, default: 0 },
 		wrongCount: { type: Number, required: true, default: 0 },
 		exampleScoreById: {

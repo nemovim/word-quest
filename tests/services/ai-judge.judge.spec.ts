@@ -18,8 +18,7 @@ function makeEncounter() {
 	return makeQuizEncounter({
 		promptTemplate: `\ub098\ub294 ${QUIZ_TEMPLATE_SLOT} \uba39\uc5c8\ub2e4.`,
 		promptFillText: '\uc0ac\uacfc',
-		answerTemplate: `I ate ${QUIZ_TEMPLATE_SLOT}.`,
-		pronunciationText: '\uc560\ud50c'
+		answerTemplate: `I ate ${QUIZ_TEMPLATE_SLOT}.`
 	});
 }
 

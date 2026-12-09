@@ -27,7 +27,10 @@ export function pickWeightedQuizExample(
 			: examples.filter((quizExample) => quizExample._id !== lastQuizExampleId);
 	const candidates = preferredExamples.length > 0 ? preferredExamples : examples;
 
-	const weights = candidates.map((quizExample) => 1 + (exampleScoreById[quizExample._id] ?? 0));
+	const weights = candidates.map((quizExample) => {
+		const recordedScore = exampleScoreById[quizExample._id];
+		return recordedScore === undefined ? 2 : 1 + recordedScore;
+	});
 	const totalWeight = weights.reduce((sum, weight) => sum + weight, 0);
 	let cursor = totalWeight * randomValue;
 

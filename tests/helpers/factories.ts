@@ -116,7 +116,6 @@ export function makeQuizEncounter(overrides: Partial<QuizEncounter> = {}): QuizE
 		promptFillText: '?⑥뼱',
 		answerTemplate: 'answer {{---}}',
 		answerWordCount: 1,
-		pronunciationText: '?좏뵆',
 		reviewStage: 2,
 		isNew: false,
 		...overrides

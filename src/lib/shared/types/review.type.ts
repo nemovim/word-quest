@@ -14,6 +14,7 @@ export type ReviewCreate = {
 	reviewStage: number;
 	dueAt: string;
 	lastReviewedAt: string;
+	lastQuizExampleId?: QuizExampleId;
 	correctCount: number;
 	wrongCount: number;
 	exampleScoreById: Partial<Record<QuizExampleId, number>>;

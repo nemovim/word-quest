@@ -75,7 +75,11 @@ describe('quiz.usecase', () => {
 		const revealed = await revealQuizAnswer(baseRequest);
 		expect(revealed).toMatchObject({ correctAnswer: 'apple', pronunciationIpa: '/ˈæpəl/' });
 		const result = await checkQuizAnswer({ ...baseRequest, answerText: 'apple' });
-		expect(result).toMatchObject({ status: 'correct', pronunciationIpa: '/ˈæpəl/' });
+		expect(result).toMatchObject({
+			status: 'correct',
+			pronunciationText: makeQuizExample().targetPronunciationText,
+			pronunciationIpa: '/ˈæpəl/'
+		});
 	});
 
 	it('does not fail the result for missing or malformed older pronunciation data', async () => {
@@ -204,10 +208,39 @@ describe('quiz.usecase', () => {
 		const result = await loadQuizPage(baseRequest.user);
 
 		expect(result.encounters).toHaveLength(1);
+		expect(result.encounters[0]).not.toHaveProperty('pronunciationText');
 		expect(result.encounters[0]?.reviewStage).toBe(0);
 		expect(result.encounters[0]?.isNew).toBe(true);
 		expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
 		expect(UserService.saveUser).not.toHaveBeenCalled();
+	});
+
+	it('rotates previously seen examples between review sessions without including the Korean answer reading', async () => {
+		const previousExample = makeQuizExample();
+		const nextExample = makeQuizExample({ _id: 'example-2' });
+		vi.spyOn(ReviewRepository, 'findDueReviewGroupsByUser').mockResolvedValue({
+			reviewed: [
+				makeReview({
+					promptLang: 'en',
+					answerLang: 'ko',
+					lastQuizExampleId: previousExample._id,
+					exampleScoreById: { [previousExample._id]: 2, [nextExample._id]: 0 }
+				})
+			],
+			new: []
+		});
+		vi.spyOn(QuizCardRepository, 'findQuizCardsByVocaIds').mockResolvedValue([
+			makeQuizCard({ examples: [previousExample, nextExample] })
+		]);
+
+		const result = await loadQuizPage(baseRequest.user, 'target_to_ko');
+
+		expect(result.encounters).toHaveLength(1);
+		expect(result.encounters[0]).toMatchObject({
+			quizExampleId: nextExample._id,
+			answerLang: 'ko'
+		});
+		expect(result.encounters[0]).not.toHaveProperty('pronunciationText');
 	});
 
 	it('uses only due reviews when fewer than nine are available', async () => {
@@ -479,6 +512,7 @@ describe('quiz.usecase', () => {
 			expect.objectContaining({
 				userId: 'user-1',
 				vocaId: 'voca-1',
+				lastQuizExampleId: baseRequest.quizExampleId,
 				reviewStage: 4,
 				correctCount: 1,
 				wrongCount: 0
@@ -538,9 +572,17 @@ describe('quiz.usecase', () => {
 
 	it('records a manual pass after a wrong attempt', async () => {
 		const result = await passQuizAnswer({ ...baseRequest, isRetry: true });
-		expect(result).toMatchObject({ status: 'pass', reviewStage: 0 });
+		expect(result).toMatchObject({
+			status: 'pass',
+			reviewStage: 0,
+			pronunciationText: makeQuizExample().targetPronunciationText
+		});
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
-			expect.objectContaining({ reviewStage: 0, wrongCount: 1 })
+			expect.objectContaining({
+				reviewStage: 0,
+				wrongCount: 1,
+				lastQuizExampleId: baseRequest.quizExampleId
+			})
 		);
 	});
 

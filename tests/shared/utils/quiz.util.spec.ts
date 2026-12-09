@@ -25,7 +25,7 @@ describe('quiz.util', () => {
 		expect(items).toEqual(['a', 'b', 'c']);
 	});
 
-	it('starts with equal probability when all example scores are zero', () => {
+	it('starts with equal probability when no examples have a recorded score', () => {
 		const examples = [makeQuizExample('example-a'), makeQuizExample('example-b')];
 		const picks = Array.from(
 			{ length: 100 },
@@ -36,12 +36,34 @@ describe('quiz.util', () => {
 		expect(picks.filter((value) => value === 'example-b')).toHaveLength(50);
 	});
 
+	it('favors unreviewed examples over completed ones scored zero while still favoring passed examples', () => {
+		const examples = [
+			makeQuizExample('completed'),
+			makeQuizExample('unreviewed'),
+			makeQuizExample('passed')
+		];
+		const scores = { completed: 0, passed: 2 };
+		const picks = Array.from(
+			{ length: 60 },
+			(_, index) => pickWeightedQuizExample(examples, scores, undefined, (index + 0.5) / 60)._id
+		);
+
+		expect(picks.filter((value) => value === 'completed')).toHaveLength(10);
+		expect(picks.filter((value) => value === 'unreviewed')).toHaveLength(20);
+		expect(picks.filter((value) => value === 'passed')).toHaveLength(30);
+	});
+
 	it('favors examples with higher weakness scores', () => {
 		const examples = [makeQuizExample('example-a'), makeQuizExample('example-b')];
 		const picks = Array.from(
 			{ length: 100 },
 			(_, index) =>
-				pickWeightedQuizExample(examples, { 'example-b': 4 }, undefined, (index + 0.5) / 100)._id
+				pickWeightedQuizExample(
+					examples,
+					{ 'example-a': 0, 'example-b': 4 },
+					undefined,
+					(index + 0.5) / 100
+				)._id
 		);
 
 		expect(picks.filter((value) => value === 'example-a')).toHaveLength(17);

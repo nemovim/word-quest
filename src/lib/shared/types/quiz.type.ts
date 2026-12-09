@@ -18,7 +18,6 @@ export type QuizEncounter = {
 	promptFillText: string;
 	answerTemplate: string;
 	answerWordCount: number;
-	pronunciationText: string;
 	reviewStage: number;
 	isNew: boolean;
 };

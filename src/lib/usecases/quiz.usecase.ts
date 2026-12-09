@@ -244,7 +244,6 @@ function buildEncounter(
 		promptFillText: promptText.fillText,
 		answerTemplate: answerText.sentenceTemplate,
 		answerWordCount: getAnswerWordCount(answerText.fillText),
-		pronunciationText: answerText.pronunciationText,
 		reviewStage: normalizeReviewStage(currentReview.reviewStage),
 		isNew: isFirstReviewResult(currentReview)
 	};
@@ -311,9 +310,9 @@ function getSynonymNuanceHint(currentMemo: AnswerMemo): string {
 
 function buildSolvedFeedback(
 	status: 'correct' | 'pass',
-	currentEncounter: QuizEncounter,
 	nextReview: Review,
 	correctAnswer: string,
+	pronunciationText: string,
 	pronunciationIpa?: string,
 	synonym?: SynonymAcceptance
 ): QuizSolvedFeedback {
@@ -324,7 +323,7 @@ function buildSolvedFeedback(
 			hintText: [QUIZ_FEEDBACK_HINTS.SYNONYM, synonym.nuanceHint].filter(Boolean).join(' '),
 			acceptedAnswer: synonym.answerText,
 			correctAnswer,
-			pronunciationText: currentEncounter.pronunciationText,
+			pronunciationText,
 			...(pronunciationIpa ? { pronunciationIpa } : {}),
 			reviewStage: nextReview.reviewStage,
 			nextReviewLabel: getReviewStageLabel(nextReview.reviewStage)
@@ -336,7 +335,7 @@ function buildSolvedFeedback(
 		reasonLabel: status === 'correct' ? QUIZ_FEEDBACK_REASONS.CORRECT : QUIZ_FEEDBACK_REASONS.PASS,
 		hintText: status === 'correct' ? QUIZ_FEEDBACK_HINTS.CORRECT : QUIZ_FEEDBACK_HINTS.PASS,
 		correctAnswer,
-		pronunciationText: currentEncounter.pronunciationText,
+		pronunciationText,
 		...(pronunciationIpa ? { pronunciationIpa } : {}),
 		reviewStage: nextReview.reviewStage,
 		nextReviewLabel: getReviewStageLabel(nextReview.reviewStage)
@@ -400,21 +399,15 @@ async function loadQuizTargetContext(request: QuizTarget, loadedVoca?: Voca) {
 	};
 }
 
-async function loadQuizReviewContext(
-	request: QuizBaseRequest,
-	currentVoca: Voca,
-	currentExample: QuizExample
-) {
+async function loadQuizReview(request: QuizBaseRequest, now: Date): Promise<Review | ReviewCreate> {
 	const currentReview = await findReviewByUserAndVoca(
 		request.user._id,
 		request.vocaId,
 		request.promptLang,
 		request.answerLang
 	);
-	const now = new Date();
-	const reviewForEncounter =
-		currentReview ??
-		({
+	return (
+		currentReview ?? {
 			userId: request.user._id,
 			vocaId: request.vocaId,
 			promptLang: request.promptLang,
@@ -425,18 +418,8 @@ async function loadQuizReviewContext(
 			correctCount: 0,
 			wrongCount: 0,
 			exampleScoreById: {}
-		} satisfies ReviewCreate);
-
-	return {
-		currentReview: reviewForEncounter,
-		currentEncounter: buildEncounter(
-			reviewForEncounter,
-			currentVoca,
-			currentExample,
-			request.promptLang,
-			request.answerLang
-		)
-	};
+		}
+	);
 }
 
 async function adjustDifficultyAfterFirstResult(
@@ -524,7 +507,7 @@ function buildEncountersFromReviews(
 		const currentExample = pickWeightedQuizExample(
 			currentQuizCard.examples,
 			currentReview.exampleScoreById,
-			lastQuizExampleId
+			currentReview.lastQuizExampleId ?? lastQuizExampleId
 		);
 		const encounter = buildEncounter(
 			currentReview,
@@ -633,7 +616,10 @@ export async function loadQuizPage(
 	};
 }
 
-function toReviewCreate(currentReview: Review | ReviewCreate): ReviewCreate {
+function toReviewCreate(
+	currentReview: Review | ReviewCreate,
+	lastQuizExampleId: string
+): ReviewCreate {
 	return {
 		userId: currentReview.userId,
 		vocaId: currentReview.vocaId,
@@ -642,6 +628,7 @@ function toReviewCreate(currentReview: Review | ReviewCreate): ReviewCreate {
 		reviewStage: currentReview.reviewStage,
 		dueAt: currentReview.dueAt,
 		lastReviewedAt: currentReview.lastReviewedAt,
+		lastQuizExampleId,
 		correctCount: currentReview.correctCount,
 		wrongCount: currentReview.wrongCount,
 		exampleScoreById: currentReview.exampleScoreById
@@ -672,18 +659,14 @@ async function recordQuizResult(
 ): Promise<QuizSolvedFeedback> {
 	await assertVocaRecordable(currentVoca, request.vocaId);
 
-	const { currentReview, currentEncounter } = await loadQuizReviewContext(
-		request,
-		currentVoca,
-		currentExample
-	);
+	const currentReview = await loadQuizReview(request, now);
 	const isFirstResult = isFirstReviewResult(currentReview);
 
 	const nextReview =
 		result === 'pass'
 			? applyPassToReview(currentReview as Review, currentExample._id, now)
 			: applyCorrectToReview(currentReview as Review, currentExample._id, now);
-	const savedReview = await upsertReview(toReviewCreate(nextReview));
+	const savedReview = await upsertReview(toReviewCreate(nextReview, currentExample._id));
 
 	if (isFirstResult) {
 		await adjustDifficultyAfterFirstResult(currentVoca, request, result === 'correct');
@@ -694,9 +677,9 @@ async function recordQuizResult(
 
 	return buildSolvedFeedback(
 		result,
-		currentEncounter,
 		savedReview,
 		correctAnswerText,
+		getQuizExampleText(currentExample, request.answerLang).pronunciationText,
 		getEnglishPronunciationIpa(currentVoca, currentExample),
 		synonym
 	);
