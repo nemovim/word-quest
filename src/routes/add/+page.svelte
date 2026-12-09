@@ -41,7 +41,9 @@
 <header>
 	<h1>단어 추가</h1>
 	<p>한국어나 영어 단어로 검색하고, 원하는 뜻과 예문을 골라 저장해요.</p>
-	<small>지금까지 예문이 추가된 단어 {data.vocaWithExamplesCount.toLocaleString()}개</small>
+	<span class="game-pill"
+		>지금까지 예문이 추가된 단어 {data.vocaWithExamplesCount.toLocaleString()}개</span
+	>
 </header>
 
 <section>
@@ -118,12 +120,7 @@
 
 	header p {
 		color: var(--ink-soft);
-	}
-
-	header small {
-		display: block;
-		margin-top: var(--spacing-2);
-		color: var(--ink-soft);
+		margin-bottom: var(--spacing-3);
 	}
 
 	section,
@@ -142,9 +139,7 @@
 
 	:global(.add-card) {
 		padding-block: var(--spacing-6);
-		padding-inline: var(--spacing-8);
-		background: var(--paper-soft);
-		box-shadow: 0 0.35rem 1rem var(--shadow-soft);
+		padding-inline: clamp(var(--spacing-4), 4vw, var(--spacing-8));
 	}
 
 	:global(.add-card h2) {
@@ -158,6 +153,8 @@
 	:global(.add-error) {
 		padding-block: var(--spacing-3);
 		padding-inline: var(--spacing-4);
+		border: 1px solid color-mix(in oklch, var(--line-red) 45%, transparent);
+		border-radius: var(--radius-md);
 		background: var(--red-soft);
 		color: var(--red);
 		font-weight: 700;
@@ -169,8 +166,14 @@
 		gap: var(--spacing-3);
 		padding-block: var(--spacing-3);
 		padding-inline: var(--spacing-4);
-		background: var(--paper);
-		border: 0.1rem solid var(--line);
+		transition:
+			border-color 0.15s,
+			background-color 0.15s;
+	}
+
+	:global(.add-choice:has(:checked)) {
+		border-color: var(--brown);
+		background: var(--paper-deep);
 	}
 
 	:global(.add-choice > input) {
@@ -179,30 +182,15 @@
 		margin-top: var(--spacing-1);
 	}
 
-	:global(.add-preview) {
-		padding-block: var(--spacing-4);
-		padding-inline: var(--spacing-5);
-		background: var(--paper);
-		box-shadow: 0 0.3rem 0.8rem var(--shadow);
-	}
-
-	:global(.add-preview small) {
-		color: var(--ink-soft);
-	}
-
-	:global(.add-preview p) {
-		margin: var(--spacing-1) 0 0;
-		font-size: var(--text-base);
-	}
-
 	:global(.add-highlight),
 	:global(.add-blank) {
-		background: var(--yellow);
+		border-radius: var(--radius-xs);
+		background: var(--brown-soft);
 	}
 
 	:global(.add-highlight) {
 		padding-inline: var(--spacing-1);
-		font-weight: 800;
+		font-weight: 700;
 	}
 
 	:global(.add-blank) {

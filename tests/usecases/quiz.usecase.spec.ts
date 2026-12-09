@@ -13,10 +13,10 @@ import * as QuizCardRepository from '$lib/repositories/quiz-card.repository';
 import * as QuizReportRepository from '$lib/repositories/quiz-report.repository';
 import * as ReviewRepository from '$lib/repositories/review.repository';
 import * as VocaRepository from '$lib/repositories/voca.repository';
-import * as AiJudgeService from '$lib/service/ai-judge.service';
-import * as AnswerMemoService from '$lib/service/answer-memo.service';
-import * as NewVocaLimitService from '$lib/service/new-voca-limit.service';
-import * as UserService from '$lib/service/user.service';
+import * as AiJudgeService from '$lib/services/ai-judge.service';
+import * as AnswerMemoService from '$lib/services/answer-memo.service';
+import * as NewVocaLimitService from '$lib/services/new-voca-limit.service';
+import * as UserService from '$lib/services/user.service';
 import { AI_JUDGE_REASON_CODES } from '$lib/shared/types/general.type';
 import {
 	AI_JUDGE_REASON_LABELS,

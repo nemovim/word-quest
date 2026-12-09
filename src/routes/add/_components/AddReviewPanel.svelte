@@ -49,12 +49,12 @@
 		};
 </script>
 
-<section class="add-card">
+<section class="game-card add-card">
 	<h2>저장할 예문 고르기</h2>
 	<AddVocaSummary voca={reviewVoca} showScores />
 
 	{#if error}
-		<aside class="post-it add-error" role="alert">{error}</aside>
+		<aside class="add-error" role="alert">{error}</aside>
 	{/if}
 
 	<form
@@ -71,7 +71,7 @@
 
 		<div class="add-list">
 			{#each reviewExamples as example, index (example._id)}
-				<label class="add-choice">
+				<label class="game-inset add-choice">
 					<input
 						type="checkbox"
 						name="selectedExampleIndex"
@@ -119,13 +119,13 @@
 			{pendingAction === 'regenerate' ? '다시 만드는 중…' : '다시 만들기'}
 		</button>
 	</form>
-
-	<style>
-		.review-actions {
-			display: flex;
-			flex-wrap: wrap;
-			justify-content: flex-end;
-			gap: var(--spacing-3);
-		}
-	</style>
 </section>
+
+<style>
+	.review-actions {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: flex-end;
+		gap: var(--spacing-3);
+	}
+</style>

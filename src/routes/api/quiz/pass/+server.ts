@@ -5,8 +5,8 @@ import { parsePassPayload } from '../payload';
 import type { RequestHandler } from './$types';
 
 import { getVocaById } from '$lib/repositories/voca.repository';
-import { handlePass, readExploration } from '$lib/server/game';
-import { NewVocaLimitError } from '$lib/service/new-voca-limit.service';
+import { handlePass, readExploration } from '$lib/server/game/combat';
+import { NewVocaLimitError } from '$lib/services/new-voca-limit.service';
 import { passQuizAnswer } from '$lib/usecases/quiz.usecase';
 
 export const POST: RequestHandler = async ({ locals, request }) => {

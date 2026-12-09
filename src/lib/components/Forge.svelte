@@ -103,6 +103,11 @@
 	const cost = $derived(upgradeCost(level, selected, rate));
 	const chance = $derived(upgradeChance(rate, selected));
 	const rebirthTarget = $derived(rebirthUpgradeTarget(currentGame.rebirthCount));
+	const rebirthPercent = $derived(
+		rebirthTarget > 0
+			? Math.max(0, Math.min(100, (currentGame.successfulUpgradeCount / rebirthTarget) * 100))
+			: 100
+	);
 	const maxSuccessfulUpgrades = $derived(
 		availableUpgradeLimit(currentLevel, currentGame.rebirthCount)
 	);
@@ -202,23 +207,26 @@
 <section
 	aria-label="장비 강화"
 	aria-busy={busy}
-	class="forge"
+	class="game-card forge"
 	class:working={pending === 'upgrade'}
 >
 	<div class="resources" aria-label="보유 자원">
-		<span aria-label={`골드 ${currentGame.gold}`} title="골드"
+		<span class="game-pill reward" aria-label={`골드 ${currentGame.gold}`} title="골드"
 			><span aria-hidden="true">🪙</span><b>{currentGame.gold.toLocaleString()}</b></span
 		>
-		<span aria-label={`철 ${currentGame.iron}`} title="철"
+		<span class="game-pill" aria-label={`철 ${currentGame.iron}`} title="철"
 			><ResourceIcon kind="iron" /><b>{currentGame.iron.toLocaleString()}</b></span
 		>
-		<span aria-label={`은 ${currentGame.silver ?? 0}`} title="은"
+		<span class="game-pill" aria-label={`은 ${currentGame.silver ?? 0}`} title="은"
 			><ResourceIcon kind="silver" /> <b>{(currentGame.silver ?? 0).toLocaleString()}</b></span
 		>
-		<span aria-label={`강화석 ${currentGame.stones}`} title="강화석"
+		<span class="game-pill" aria-label={`강화석 ${currentGame.stones}`} title="강화석"
 			><span aria-hidden="true">💎</span><b>{currentGame.stones.toLocaleString()}</b></span
 		>
-		<span aria-label={`기억의 파편 ${currentGame.memoryShards}`} title="기억의 파편"
+		<span
+			class="game-pill"
+			aria-label={`기억의 파편 ${currentGame.memoryShards}`}
+			title="기억의 파편"
 			><span aria-hidden="true">✨</span><b>{currentGame.memoryShards.toLocaleString()}</b></span
 		>
 	</div>
@@ -244,10 +252,15 @@
 					stroke-width="3"
 				/></svg
 			>
-			<span class="level">+{currentGame.weapon}</span>
+			<span class="game-pill accent level">+{currentGame.weapon}</span>
 		</div>
 		<div class="weapon-info">
-			<span class="eyebrow">무기</span>
+			<div class="weapon-tags">
+				<span class="game-pill soft">무기</span>
+				<span class="game-pill"
+					>강화 {currentGame.successfulUpgradeCount} / {maxSuccessfulUpgrades}</span
+				>
+			</div>
 			<h2>모험가의 검</h2>
 		</div>
 	</div>
@@ -257,7 +270,6 @@
 				<button
 					type="button"
 					class="button secondary"
-					class:selected={selected === kind}
 					aria-pressed={selected === kind}
 					disabled={busy || phase !== 'idle'}
 					onclick={() => (selected = kind)}
@@ -344,8 +356,14 @@
 			value="upgrade"
 		/><input type="hidden" name="revision" value={currentGame.revision} />
 
-		<div class="chance">
-			<span>성공 확률 <b>{chance}%</b></span><span>{gainRange}</span>
+		<div class="game-inset chance-box">
+			<div class="chance">
+				<span>성공 확률 <b>{chance}%</b></span><span class="game-pill soft">{gainRange}</span>
+			</div>
+			<div class="game-bar" aria-hidden="true">
+				<span class="game-bar-fill" style={`width:${chance}%;--bar-color:var(--green-strong)`}
+				></span>
+			</div>
 		</div>
 		<button
 			class="button upgrade"
@@ -385,18 +403,20 @@
 				<span class="eyebrow">영구 성장</span>
 				<h2 id="memory-title">기억의 파편</h2>
 			</div>
-			<strong>✨ {currentGame.memoryShards.toLocaleString()}</strong>
+			<span class="game-pill">✨ {currentGame.memoryShards.toLocaleString()}</span>
 		</div>
-		<p class="section-note">몬스터 처치와 보물상자 자원 획득량이 강화할 때마다 0.5~1.5%p씩 영구적으로 올라요.</p>
+		<p class="section-note">
+			몬스터 처치와 보물상자 자원 획득량이 강화할 때마다 0.5~1.5%p씩 영구적으로 올라요.
+		</p>
 		<div class="memory-options">
 			{#each RESOURCE_YIELD_KINDS as resource (resource)}
-				<form method="POST" use:enhance={enhanceMeta}>
+				<form class="game-inset" method="POST" use:enhance={enhanceMeta}>
 					<input type="hidden" name="action" value="memory-upgrade" />
 					<input type="hidden" name="resource" value={resource} />
 					<input type="hidden" name="revision" value={currentGame.revision} />
 					<div>
 						<strong>{RESOURCE_YIELD_NAMES[resource]} 획득량</strong>
-						<span>{currentGame.resourceYield[resource].toFixed(1)}%</span>
+						<span class="game-pill">{currentGame.resourceYield[resource].toFixed(1)}%</span>
 					</div>
 					<button
 						class="button secondary"
@@ -417,18 +437,26 @@
 				<span class="eyebrow">다음 환생 {currentGame.rebirthCount + 1}회</span>
 				<h2 id="rebirth-title">환생</h2>
 			</div>
-			<strong>강화 {currentGame.successfulUpgradeCount} / {rebirthTarget}</strong>
+			<span class="game-pill">강화 {currentGame.successfulUpgradeCount} / {rebirthTarget}</span>
+		</div>
+		<div class="game-bar rebirth-bar" aria-hidden="true">
+			<span class="game-bar-fill" style={`width:${rebirthPercent}%`}></span>
 		</div>
 		<p class="section-note">
-			환생하면 자원·장비 강화·상자·탐험 진행을 초기화하고, 기본 능력치와 영구 강화는 유지해요.
-			기본 성공률은 환생할 때마다 1%p 올라요. 이번
-			환생 보상으로 기억의 파편 <b>{currentGame.rebirthCount + 1}</b>개를 얻어요.
+			환생하면 자원·장비 강화·상자·탐험 진행을 초기화하고, 기본 능력치와 영구 강화는 유지해요. 기본
+			성공률은 환생할 때마다 1%p 올라요. 이번 환생 보상으로 기억의 파편 <b
+				>{currentGame.rebirthCount + 1}</b
+			>개를 얻어요.
 		</p>
 		<div class="rebirth-cost" aria-label="환생 비용">
-			<span>🪙 {nextRebirthCost.gold.toLocaleString()}</span>
-			<span><ResourceIcon kind="iron" /> {nextRebirthCost.iron.toLocaleString()}</span>
-			<span><ResourceIcon kind="silver" /> {nextRebirthCost.silver.toLocaleString()}</span>
-			<span>💎 {nextRebirthCost.stones.toLocaleString()}</span>
+			<span class="game-pill">🪙 {nextRebirthCost.gold.toLocaleString()}</span>
+			<span class="game-pill"
+				><ResourceIcon kind="iron" /> {nextRebirthCost.iron.toLocaleString()}</span
+			>
+			<span class="game-pill"
+				><ResourceIcon kind="silver" /> {nextRebirthCost.silver.toLocaleString()}</span
+			>
+			<span class="game-pill">💎 {nextRebirthCost.stones.toLocaleString()}</span>
 		</div>
 		<form
 			method="POST"
@@ -471,12 +499,12 @@
 	{#if form?.message}<p class="message" role="status">{form.message}</p>{/if}
 	{#if requestError}<p class="message" role="alert">{requestError}</p>{/if}
 	<details>
-		<summary>강화 안내</summary>
+		<summary class="game-pill">강화 안내</summary>
 		<p>
 			기본 성공률은 {base}%예요. 골드로 +4~12%p씩 충전한 성공률은 무기와 방어구가 함께 써요.
 			연계율은 2연속 정답부터 연속 횟수 × 연계율만큼 추가 피해를 주고(보너스 최소 1), 오답이나
-			넘기기로 연계가 끊겨요. 연계율은 최대 {COMBO_RATE_CAP}%이며 연속 정답에 따라 추가 피해가 증가해요.
-			방어력은 오답과 패스 피해를 줄여요.
+			넘기기로 연계가 끊겨요. 연계율은 최대 {COMBO_RATE_CAP}%이며 연속 정답에 따라 추가 피해가
+			증가해요. 방어력은 오답과 패스 피해를 줄여요.
 		</p>
 		<p>
 			재료는 시도할 때 소모돼요. 실패해도 능력치는 유지되며 성공률은 변하지 않아요. 강화에 성공하면
@@ -502,10 +530,8 @@
 	.section-heading h2 {
 		margin-bottom: 0;
 	}
-	.section-heading > strong {
-		color: var(--brown);
-		font-size: 0.85rem;
-		font-variant-numeric: tabular-nums;
+	.rebirth-bar {
+		margin-top: 0.55rem;
 	}
 	.section-note {
 		margin: 0.5rem 0 0.8rem;
@@ -519,40 +545,24 @@
 	}
 	.memory-options form {
 		padding: 0.7rem;
-		border: 1px solid var(--line);
-		border-radius: 0.8rem;
-		background: var(--paper);
 	}
 	.memory-options form > div {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
 		font-size: 0.8rem;
 	}
-	.memory-options form > div span {
-		font-variant-numeric: tabular-nums;
-	}
 	.memory-options .button {
 		width: 100%;
 		margin-top: 0.55rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 	.rebirth-cost {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.7rem;
+		gap: 0.4rem;
 		margin-bottom: 0.75rem;
-		font-size: 0.8rem;
-	}
-	.rebirth-cost span {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-	}
-	@media (max-width: 380px) {
-		.memory-options {
-			grid-template-columns: minmax(0, 1fr);
-		}
 	}
 	.armor-title {
 		font-size: 1rem;
@@ -566,22 +576,13 @@
 	}
 	.upgrade-options button {
 		width: 100%;
-		min-height: 86px;
-		display: flex;
-		align-items: center;
+		min-width: 0;
+		min-height: 4.3rem;
+		justify-content: flex-start;
 		position: relative;
-		gap: 0.6rem;
-		padding: 0.75rem;
-		border: 0.1rem solid var(--line);
-		border-radius: 0.8rem;
-		background: var(--paper);
-		color: var(--brown);
+		gap: var(--spacing-2);
+		padding: var(--spacing-2);
 		text-align: left;
-		box-shadow: 0 2px 0 var(--paper-deep);
-	}
-	.upgrade-options button.selected {
-		border-color: var(--brown);
-		background: var(--paper-deep);
 	}
 	.option-icon {
 		display: grid;
@@ -599,7 +600,7 @@
 		min-width: 0;
 	}
 	.option-name {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 	}
 	.option-copy strong {
@@ -614,90 +615,105 @@
 	}
 	.selection-dot {
 		position: absolute;
-		right: 0.4rem;
-		top: 0.3rem;
+		right: 0.45rem;
+		top: 0.4rem;
+		display: grid;
+		place-items: center;
+		width: 1.15rem;
+		height: 1.15rem;
+		border-radius: 50%;
 		font-size: 0.65rem;
-		color: var(--brown);
+		font-weight: 700;
+		color: var(--paper);
 	}
-	@media (max-width: 380px) {
+	[aria-pressed='true'] .selection-dot {
+		background: var(--brown);
+	}
+	@media (max-width: 30rem) {
 		.upgrade-options button {
-			padding: 0.65rem 0.5rem;
-			gap: 0.4rem;
+			flex-direction: column;
+			align-items: flex-start;
 		}
-		.option-icon {
-			width: 1.6rem;
-			height: 1.6rem;
-		}
-		.option-copy strong {
-			font-size: 1.2rem;
+		.option-copy small {
+			display: block;
+			margin-left: 0;
 		}
 	}
 
 	.short {
 		color: var(--red);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 
 	.forge {
-		border: 1px solid var(--line);
-		border-radius: 1.2rem;
-		background: var(--paper-soft);
-		padding: 1.2rem;
+		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
 	}
 	.resources {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 1.2rem;
+		gap: 0.4rem;
 		padding-bottom: 0.9rem;
 		border-bottom: 1px solid var(--line);
-		color: var(--ink-soft);
-		font-size: 0.85rem;
-	}
-	.resources > span {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
 	}
 	.resources b {
-		font-variant-numeric: tabular-nums;
 		overflow-wrap: anywhere;
 	}
 	.equipment {
 		display: grid;
-		grid-template-columns: 72px minmax(0, 1fr);
+		grid-template-columns: 78px minmax(0, 1fr);
 		align-items: center;
 		gap: 1rem;
-		padding: 1.1rem 0;
+		padding: 1.15rem 0;
 	}
 	.weapon {
 		position: relative;
 		display: grid;
 		place-items: center;
+		width: 78px;
+		height: 78px;
+		border: var(--border);
+		border-radius: var(--radius-lg);
+		background: radial-gradient(circle, var(--paper) 0%, var(--paper-deep) 100%);
+		box-shadow:
+			inset 0 1px 0 #ffffff80,
+			0 2px 0 var(--paper-deep);
 	}
 	svg {
-		width: 64px;
-		height: 84px;
+		width: 58px;
+		height: 58px;
 		transform: rotate(20deg);
 	}
 	.level {
-		font-weight: 700;
-		color: var(--brown);
-		font-size: 0.9rem;
+		position: absolute;
+		bottom: -0.5rem;
+		padding: 0.08rem 0.45rem;
+	}
+	.weapon-tags {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		margin-bottom: 0.25rem;
 	}
 	.eyebrow {
 		color: var(--ink-soft);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 	h2 {
 		margin: 0.15rem 0 0.6rem;
-		font-size: 1.15rem;
+		font-size: var(--text-lg);
 	}
 	form {
 		display: grid;
 		gap: 0.6rem;
 	}
+	.chance-box {
+		display: grid;
+		gap: 0.45rem;
+		padding: 0.65rem 0.8rem;
+	}
 	.chance {
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 0.3rem;
@@ -706,6 +722,7 @@
 	}
 	.chance b {
 		color: var(--brown);
+		font-variant-numeric: tabular-nums;
 	}
 	.upgrade {
 		display: flex;
@@ -721,7 +738,11 @@
 	}
 	.cost {
 		display: flex;
-		gap: 0.6rem;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.12rem 0.55rem;
+		border-radius: var(--radius-pill);
+		background: color-mix(in oklch, var(--paper) 16%, transparent);
 		font-size: 0.8rem;
 	}
 	.message {
@@ -733,7 +754,6 @@
 		font-size: 0.8rem;
 	}
 	summary {
-		cursor: pointer;
 		width: fit-content;
 	}
 	p {

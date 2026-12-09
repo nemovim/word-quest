@@ -40,13 +40,11 @@
 	});
 </script>
 
-<div class="arena" class:boss={shown.boss}>
+<div class="game-card arena" class:boss={shown.boss}>
 	<div class="monster-heading">
-		<div class="level-badge">Lv.{shown.level ?? 10}</div>
-		<div class="monster-title">
-			{#if shown.boss}<span class="rank">♛ BOSS</span>{/if}
-			<h2>{MONSTER_NAMES[shown.kind ?? (shown.boss ? 'guardian' : 'slime')]}</h2>
-		</div>
+		<span class="game-pill accent level-badge">Lv.{shown.level ?? 10}</span>
+		<h2>{MONSTER_NAMES[shown.kind ?? (shown.boss ? 'guardian' : 'slime')]}</h2>
+		{#if shown.boss}<span class="game-pill danger rank">♛ BOSS</span>{/if}
 	</div>
 	{#key eventId}
 		<div
@@ -88,7 +86,7 @@
 			><span><b>{shown.hp.toLocaleString()}</b> / {shown.maxHp.toLocaleString()}</span>
 		</div>
 		<div
-			class="track"
+			class="game-bar track"
 			role="progressbar"
 			aria-label="몬스터 체력"
 			aria-valuenow={shown.hp}
@@ -96,7 +94,7 @@
 			aria-valuemax={shown.maxHp}
 		>
 			<span class="trail" style={`width:${percent}%`}></span><span
-				class="fill"
+				class="game-bar-fill fill"
 				style={`width:${percent}%`}
 			></span><span class="ticks"></span>
 			{#key eventId}{#if reward?.damage}<span class="bar-impact"></span>{/if}{/key}
@@ -119,72 +117,50 @@
 			transform: none;
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.attacking .monster {
-			animation: none;
-		}
-	}
 
 	.arena {
-		--hp-color: #687b43;
+		--bar-color: var(--green-strong);
 		display: grid;
 		grid-template-columns: 112px minmax(0, 1fr);
 		grid-template-rows: 1fr 1fr;
 		align-items: center;
-		column-gap: 0.65rem;
-		padding: 0.4rem 0.65rem;
-		border: 1px solid var(--line);
-		border-radius: 1rem;
-		background: linear-gradient(145deg, var(--paper-soft), var(--paper-deep));
-		box-shadow:
-			inset 0 1px 0 #ffffff80,
-			0 3px 0 var(--paper-deep);
+		column-gap: 0.9rem;
+		padding: 0.75rem 1rem;
+		background: linear-gradient(145deg, var(--paper), var(--paper-deep));
 	}
 	.arena.boss {
-		--hp-color: #a44d37;
-		border-color: #b77853;
-		background: linear-gradient(145deg, var(--paper-soft), #ead2b6);
+		--bar-color: var(--red);
+		border-color: var(--line-gold);
+		background: linear-gradient(145deg, var(--paper), var(--yellow));
 	}
 	.monster-heading {
 		grid-column: 2;
 		grid-row: 1;
 		align-self: end;
 		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
-		gap: 0.4rem;
+		gap: 0.35rem 0.45rem;
 		width: 100%;
-		padding-bottom: 0.25rem;
+		padding-bottom: 0.35rem;
 	}
 	.level-badge {
 		flex-shrink: 0;
-		padding: 0.2rem 0.35rem;
-		border: 1px solid #ffffff45;
-		border-radius: 0.65rem;
-		background: var(--brown);
-		color: var(--paper);
-		font-size: 0.7rem;
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-	}
-	.monster-title {
-		min-width: 0;
+		padding: 0.16rem 0.5rem;
 	}
 	.rank {
+		padding: 0.12rem 0.45rem;
 		font-size: 0.65rem;
-		font-weight: 700;
-		color: var(--ink-soft);
 	}
 	h2 {
 		margin: 0;
-		font-size: 0.95rem;
+		font-size: 1.1rem;
+		line-height: 1.2;
 		color: var(--brown);
 		letter-spacing: -0.04em;
 	}
-	.boss .rank {
-		color: #98452f;
-	}
 	.hp-state {
-		font-size: 0.65rem;
+		font-size: var(--text-xs);
 		font-weight: 700;
 	}
 	.impact-stage {
@@ -195,6 +171,12 @@
 		height: 112px;
 		display: grid;
 		place-items: center;
+		border-radius: 50%;
+		background: radial-gradient(
+			circle,
+			color-mix(in oklch, var(--paper) 85%, transparent) 0%,
+			transparent 70%
+		);
 		isolation: isolate;
 	}
 	.monster {
@@ -321,7 +303,7 @@
 		gap: 0.1rem 0.4rem;
 		justify-content: space-between;
 		align-items: center;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 		margin: 0 0.1rem 0.25rem;
 		font-variant-numeric: tabular-nums;
@@ -331,13 +313,8 @@
 		font-size: 0.85rem;
 	}
 	.track {
+		--bar-height: 0.85rem;
 		position: relative;
-		height: 18px;
-		overflow: hidden;
-		border: 1px solid #ba9870;
-		border-radius: 8px;
-		background: #d8c2a4;
-		box-shadow: inset 0 2px 3px #65472b30;
 	}
 	.fill,
 	.trail {
@@ -345,16 +322,13 @@
 		left: 0;
 		top: 0;
 		height: 100%;
-		border-radius: 6px;
+		border-radius: var(--radius-pill);
 	}
 	.trail {
 		background: #e8b66d;
 		transition: width 0.6s 0.22s ease-out;
 	}
 	.fill {
-		background: linear-gradient(180deg, #ffffff35, #00000015), var(--hp-color);
-		box-shadow: inset 0 2px 0 #ffffff40;
-
 		transition: width 0.18s ease-out;
 	}
 	.ticks {
@@ -372,11 +346,11 @@
 		background: #fff1bb;
 		animation: bar-hit 0.35s both;
 	}
-	.low .fill {
-		background: linear-gradient(#c67b46, #9c4e2c);
+	.low {
+		--bar-color: var(--red);
 	}
 	.low .track {
-		border-color: #a96c41;
+		border-color: var(--line-red);
 	}
 	.empty .hp-label {
 		color: var(--brown);
@@ -514,12 +488,6 @@
 		100% {
 			transform: translateY(-15px) scale(0.1);
 			opacity: 0;
-		}
-	}
-	@keyframes recover {
-		50% {
-			filter: drop-shadow(0 0 10px #d9bb78);
-			transform: scale(1.05);
 		}
 	}
 	@keyframes bar-hit {

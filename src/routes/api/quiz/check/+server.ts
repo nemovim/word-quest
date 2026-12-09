@@ -4,10 +4,9 @@ import { parseCheckPayload } from '../payload';
 
 import type { RequestHandler } from './$types';
 
-import { getUserById } from '$lib/repositories/user.repository';
 import { getVocaById } from '$lib/repositories/voca.repository';
-import { handlePass, hurtPlayer, readExploration, rewardStudy } from '$lib/server/game';
-import { NewVocaLimitError } from '$lib/service/new-voca-limit.service';
+import { handlePass, hurtPlayer, readExploration, rewardStudy } from '$lib/server/game/combat';
+import { NewVocaLimitError } from '$lib/services/new-voca-limit.service';
 import { checkQuizAnswer, passQuizAnswer } from '$lib/usecases/quiz.usecase';
 
 export const POST: RequestHandler = async ({ locals, request }) => {
@@ -17,18 +16,23 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			readExploration(locals.user, sessionId),
 			getVocaById(payload.vocaId)
 		]);
-		const result = await checkQuizAnswer({ ...payload, user: locals.user }, word);
+		let latestUser = locals.user;
+		const result = await checkQuizAnswer(
+			{
+				...payload,
+				user: locals.user,
+				onUserUpdated: (updatedUser) => {
+					latestUser = updatedUser;
+				}
+			},
+			word
+		);
 		// A synonym that does not fit the sentence is a free retry: no damage.
 		const combat =
 			result.status === 'wrong' && result.isSynonym
 				? null
 				: result.status === 'correct'
-					? await rewardStudy(
-							await getUserById(locals.user._id),
-							`${sessionId}:${actionId}`,
-							sessionId,
-							exploration
-						)
+					? await rewardStudy(latestUser, `${sessionId}:${actionId}`, sessionId, exploration)
 					: result.status === 'pass'
 						? await handlePass(
 								locals.user,

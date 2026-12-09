@@ -3,7 +3,7 @@ import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
 import { countVocasWithExamples } from '$lib/repositories/quiz-card.repository';
-import { getRequestUserId } from '$lib/server/request-user.util';
+import { getRequestUserId } from '$lib/server/auth/request-user.util';
 import {
 	handleCreateAction,
 	handleMemorizeAction,

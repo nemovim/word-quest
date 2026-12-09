@@ -33,9 +33,9 @@
 	};
 </script>
 
-<section class="add-card" aria-live="polite">
+<section class="game-card add-card" aria-live="polite">
 	<h2>예문 생성에 실패했어요</h2>
-	<aside class="post-it add-error" role="alert">{error}</aside>
+	<aside class="add-error" role="alert">{error}</aside>
 	<p>다시 생성하거나 다른 단어를 추가해 주세요.</p>
 
 	<div>

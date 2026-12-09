@@ -7,7 +7,7 @@ import { createLogFile } from './log-file.ts';
 import {
 	scoreVocaWithDecisionModel,
 	UncertainVocaScoreError
-} from '../src/lib/server/decision-voca-scoring.ts';
+} from '../src/lib/server/ai/decision-voca-scoring.ts';
 import { decodeHtmlEntities } from '../src/lib/shared/utils/html-entity.util.ts';
 
 const BATCH_SIZE = 100;

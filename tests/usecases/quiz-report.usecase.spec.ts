@@ -6,7 +6,7 @@ import * as QuizCardRepository from '$lib/repositories/quiz-card.repository';
 import * as QuizReportRepository from '$lib/repositories/quiz-report.repository';
 import * as UserRepository from '$lib/repositories/user.repository';
 import * as VocaRepository from '$lib/repositories/voca.repository';
-import * as QuizReportAiService from '$lib/service/quiz-report-ai.service';
+import * as QuizReportAiService from '$lib/services/quiz-report-ai.service';
 import {
 	QUIZ_REPORT_ISSUES,
 	QUIZ_REPORT_RECOMMENDATIONS,

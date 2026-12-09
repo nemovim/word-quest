@@ -11,6 +11,28 @@ import { toPojo } from '$lib/shared/utils/general.util';
 
 const VOCA_SEARCH_RESULT_LIMIT = 100;
 const ENGLISH_SEARCH_CHARACTER_PATTERN = /[a-z0-9]/i;
+const EXCLUDED_VOCA_CACHE_TTL_MS = 60_000;
+const PERMANENTLY_EXCLUDED_VOCA_FILTER = {
+	$or: [
+		{ quizExcludedByReportId: { $exists: true } },
+		{ quizExclusionRule: { $exists: true } },
+		{ utilityScore: { $type: 'number', $lt: MIN_RECOMMENDED_UTILITY_SCORE } },
+		{ scoreEvaluationDeferred: true }
+	]
+};
+
+let excludedVocaCache: { ids: string[]; idSet: Set<string>; expiresAt: number } | null = null;
+
+export function clearPermanentlyExcludedVocaIdsCache(): void {
+	excludedVocaCache = null;
+}
+
+export function getCachedPermanentlyExcludedVocaIds(): string[] | null {
+	if (excludedVocaCache != null && Date.now() < excludedVocaCache.expiresAt) {
+		return excludedVocaCache.ids;
+	}
+	return null;
+}
 
 export function normalizeSourceText(sourceText: string): string {
 	return normalizeAnswer(sourceText, KOREAN_LANGUAGE_CODE);
@@ -110,6 +132,7 @@ export async function findOtherTargetTextsBySourceText(
 
 export async function createVoca(vocaData: VocaCreate): Promise<VocaEntity> {
 	const document = await VocaModel.create(vocaData);
+	clearPermanentlyExcludedVocaIdsCache();
 	return toPojo(document.toObject());
 }
 
@@ -125,6 +148,7 @@ export async function saveVoca(currentVoca: VocaEntity): Promise<VocaEntity> {
 		throw new Error(`Voca not found: ${_id}`);
 	}
 
+	clearPermanentlyExcludedVocaIdsCache();
 	return toPojo(document);
 }
 
@@ -158,14 +182,24 @@ export async function findVocaDifficultiesByIds(
 
 export async function findPermanentlyExcludedVocaIds(vocaIds?: string[]): Promise<string[]> {
 	if (vocaIds?.length === 0) return [];
+	if (excludedVocaCache != null && Date.now() < excludedVocaCache.expiresAt) {
+		return vocaIds == null
+			? excludedVocaCache.ids
+			: vocaIds.filter((id) => excludedVocaCache!.idSet.has(id));
+	}
+	if (vocaIds == null) {
+		const excludedIds = await VocaModel.distinct('_id', PERMANENTLY_EXCLUDED_VOCA_FILTER);
+		const ids = excludedIds.map(String);
+		excludedVocaCache = {
+			ids,
+			idSet: new Set(ids),
+			expiresAt: Date.now() + EXCLUDED_VOCA_CACHE_TTL_MS
+		};
+		return ids;
+	}
 	const excludedIds = await VocaModel.distinct('_id', {
-		...(vocaIds == null ? {} : { _id: { $in: vocaIds } }),
-		$or: [
-			{ quizExcludedByReportId: { $exists: true } },
-			{ quizExclusionRule: { $exists: true } },
-			{ utilityScore: { $type: 'number', $lt: MIN_RECOMMENDED_UTILITY_SCORE } },
-			{ scoreEvaluationDeferred: true }
-		]
+		_id: { $in: vocaIds },
+		...PERMANENTLY_EXCLUDED_VOCA_FILTER
 	});
 	return excludedIds.map(String);
 }

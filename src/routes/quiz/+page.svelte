@@ -1,6 +1,6 @@
 <script lang="ts">
-	import QuizModule from './_components/quizModule.svelte';
+	import QuizSession from './_components/QuizSession.svelte';
 	let { data } = $props();
 </script>
 
-<QuizModule pageData={data} game={data.game} />
+<QuizSession pageData={data} game={data.game} />

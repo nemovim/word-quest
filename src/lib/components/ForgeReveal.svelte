@@ -99,7 +99,7 @@
 		</div>
 		{#if phase !== 'charging' && phase !== 'idle'}<button
 				type="button"
-				class="return"
+				class="button reward return"
 				onclick={onDismiss}>{phase === 'success' ? '좋아, 더 강해졌어!' : '돌아가기'}</button
 			>{/if}
 	</div>
@@ -222,17 +222,7 @@
 		z-index: 1;
 		margin-top: 1.5rem;
 		padding: 0.75rem 1.6rem;
-		border: 1px solid #e8bd71;
-		border-radius: 2rem;
-		color: #51351d;
-		background: #f2d49c;
-		font-weight: 800;
-		box-shadow: 0 4px 0 #9c733e;
 		animation: gain 0.4s 0.6s both;
-	}
-	.return:focus-visible {
-		outline: 3px solid #fff8df;
-		outline-offset: 5px;
 	}
 	.particles {
 		position: absolute;

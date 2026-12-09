@@ -19,13 +19,13 @@
 			<p>불확실한 예문을 다시 검토하거나 수정해 승인할 수 있어요. 목록은 최대 100개입니다.</p>
 		</div>
 		<form method="POST" action="?/retryAll" use:enhance>
-			<button>보류 예문 재검토 (최대 25개)</button>
+			<button class="button secondary">보류 예문 재검토 (최대 25개)</button>
 		</form>
 	</header>
 	{#if form?.message}<p role="status" class="message">{form.message}</p>{/if}
 	{#if data.examples.length === 0}<p>보류된 예문이 없어요.</p>{/if}
 	{#each data.examples as item (item._id)}
-		<article>
+		<article class="game-card">
 			<h2>{item.input.sourceText} · {item.input.targetText}</h2>
 			<p>{item.input.sourceDefinition} / {item.input.targetDefinition}</p>
 			{#each item.history.slice(-1) as record (record.at.toString())}
@@ -38,9 +38,10 @@
 				{/if}
 				{#each record.attempts as attempt (attempt.model)}
 					<p class="evidence">
-						<strong>{attempt.model}</strong>
-						{#if attempt.verdict}<span>검토: {attempt.verdict}</span>{/if}
+						<span class="game-pill soft">{attempt.model}</span>
+						{#if attempt.verdict}<span class="game-pill">검토: {attempt.verdict}</span>{/if}
 						{#each Object.entries(attempt.probabilities) as [key, value] (key)}<span
+								class="game-pill"
 								>{labels[key] ?? key}: {typeof value === 'number' ? value.toFixed(2) : '-'}</span
 							>{/each}
 					</p>
@@ -79,14 +80,18 @@
 						required
 					/></label
 				>
-				<button type="submit">수정 후 승인</button>
+				<button class="button" type="submit">수정 후 승인</button>
 			</form>
 			<div class="actions">
 				<form method="POST" action="?/retry" use:enhance>
-					<input type="hidden" name="id" value={item._id} /><button>다시 검토</button>
+					<input type="hidden" name="id" value={item._id} /><button class="button secondary"
+						>다시 검토</button
+					>
 				</form>
 				<form method="POST" action="?/reject" use:enhance>
-					<input type="hidden" name="id" value={item._id} /><button>제외</button>
+					<input type="hidden" name="id" value={item._id} /><button class="button danger"
+						>제외</button
+					>
 				</form>
 			</div>
 		</article>
@@ -95,9 +100,8 @@
 
 <style>
 	.page {
-		max-width: 900px;
-		margin: 2rem auto;
-		padding: 0 1rem;
+		display: grid;
+		gap: var(--spacing-4);
 	}
 	header {
 		display: flex;
@@ -110,43 +114,41 @@
 		margin-bottom: 0.3rem;
 	}
 	h2 {
+		margin-top: 0;
 		font-size: 1.15rem;
 	}
 	article {
-		background: white;
-		border: 1px solid #ddd;
-		border-radius: 12px;
-		padding: 1rem;
-		margin: 1rem 0;
+		padding: 1.1rem;
 	}
 	label {
 		display: block;
 		margin: 0.6rem 0;
 		font-size: 0.9rem;
+		font-weight: 700;
 	}
 	input:not([type='hidden']) {
 		display: block;
-		box-sizing: border-box;
 		width: 100%;
-		padding: 0.55rem;
-		margin-top: 0.2rem;
-	}
-	button {
-		cursor: pointer;
-		padding: 0.55rem 0.8rem;
+		padding: 0.55rem 0.75rem;
+		margin-top: 0.25rem;
+		border: var(--border);
+		border-radius: var(--radius-sm);
+		background: var(--paper);
+		color: var(--ink);
 	}
 	.actions {
 		display: flex;
 		gap: 0.5rem;
-		margin-top: 0.6rem;
+		margin-top: 0.75rem;
 	}
 	.evidence {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.6rem;
+		gap: 0.4rem;
 		font-size: 0.85rem;
 	}
 	.message {
-		font-weight: bold;
+		font-weight: 700;
+		color: var(--brown);
 	}
 </style>

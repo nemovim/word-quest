@@ -2,15 +2,14 @@ import { fail, isHttpError } from '@sveltejs/kit';
 
 import type { Actions, PageServerLoad } from './$types';
 
-import { loadGameView } from '$lib/server/game';
-import { actGame } from '$lib/server/game-actions';
-import { loadRanking, loadSummary } from '$lib/usecases/dashboard.usecase';
+import { actGame } from '$lib/server/game/actions';
+import { loadGameView } from '$lib/server/game/combat';
+import { loadDashboard } from '$lib/usecases/dashboard.usecase';
 
 export const load: PageServerLoad = async ({ locals }) => {
-	const [game, summary, ranking] = await Promise.all([
+	const [game, { summary, ranking }] = await Promise.all([
 		loadGameView(locals.user),
-		loadSummary(locals.user),
-		loadRanking(locals.user)
+		loadDashboard(locals.user)
 	]);
 	return { user: locals.user, game, summary, ranking };
 };

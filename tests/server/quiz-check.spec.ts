@@ -4,11 +4,11 @@ import { POST } from '../../src/routes/api/quiz/check/+server';
 import { makeUser, makeVoca } from '../helpers/factories';
 
 import { getVocaById } from '$lib/repositories/voca.repository';
-import { handlePass, hurtPlayer, readExploration, rewardStudy } from '$lib/server/game';
+import { handlePass, hurtPlayer, readExploration, rewardStudy } from '$lib/server/game/combat';
 import { checkQuizAnswer, passQuizAnswer } from '$lib/usecases/quiz.usecase';
 
 vi.mock('$lib/repositories/voca.repository', () => ({ getVocaById: vi.fn() }));
-vi.mock('$lib/server/game', () => ({
+vi.mock('$lib/server/game/combat', () => ({
 	readExploration: vi.fn(),
 	handlePass: vi.fn(),
 	hurtPlayer: vi.fn(),

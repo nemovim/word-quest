@@ -39,7 +39,7 @@
 	};
 </script>
 
-<section class="add-card">
+<section class="game-card add-card">
 	<h2>{wasAlreadyRegistered ? '이미 등록된 단어예요' : '단어를 추가했어요'}</h2>
 	<p>
 		{wasAlreadyRegistered
@@ -48,7 +48,7 @@
 	</p>
 
 	{#if error}
-		<aside class="post-it add-error" role="alert">{error}</aside>
+		<aside class="add-error" role="alert">{error}</aside>
 	{/if}
 
 	<div aria-busy={isSubmitting}>

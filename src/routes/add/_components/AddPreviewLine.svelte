@@ -32,7 +32,7 @@
 	</p>
 </div>
 
-<style lang="scss">
+<style>
 	p {
 		font-size: var(--text-lg);
 	}

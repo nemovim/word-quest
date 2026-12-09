@@ -4,10 +4,13 @@ body {
 	place-items: center;
 	padding: var(--spacing-6);
 }
-main.post-it {
+.offline-card {
 	width: min(100%, 24rem);
-	padding: var(--spacing-6);
-	background: var(--yellow);
+	padding: var(--spacing-8) var(--spacing-6);
+	background: var(--paper);
+}
+.wordmark {
+	margin-bottom: var(--spacing-2);
 }
 h1 {
 	margin: 0 0 var(--spacing-3);

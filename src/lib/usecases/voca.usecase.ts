@@ -26,16 +26,16 @@ import {
 import {
 	signPendingReview,
 	verifyPendingReviewSignature
-} from '$lib/server/pending-review-signature';
+} from '$lib/server/auth/pending-review-signature';
 import {
 	buildQuizCardCreate,
 	buildSeedInputFromVoca,
 	generateQuizCardSeed,
 	NoValidQuizExamplesError,
 	validateCustomVocaInput
-} from '$lib/service/ai-judge.service';
-import { assertCanStartNewVoca, NewVocaLimitError } from '$lib/service/new-voca-limit.service';
-import { applyGeneratedMetadata, buildCustomVocaCreate } from '$lib/service/voca.service';
+} from '$lib/services/ai-judge.service';
+import { assertCanStartNewVoca, NewVocaLimitError } from '$lib/services/new-voca-limit.service';
+import { applyGeneratedMetadata, buildCustomVocaCreate } from '$lib/services/voca.service';
 import {
 	KOREAN_LANGUAGE_CODE,
 	LANGUAGE_CODES,

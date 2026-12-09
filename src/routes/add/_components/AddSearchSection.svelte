@@ -49,11 +49,17 @@
 	};
 </script>
 
-<form method="POST" action="?/search" class="add-card" aria-busy={isSearching} use:enhance={search}>
+<form
+	method="POST"
+	action="?/search"
+	class="game-card add-card"
+	aria-busy={isSearching}
+	use:enhance={search}
+>
 	<h2>사전에서 찾기</h2>
 	<AddFields sourceText={context.sourceText} disabled={isBusy} />
 	{#if error}
-		<aside class="post-it add-error" role="alert">{error}</aside>
+		<aside class="add-error" role="alert">{error}</aside>
 	{/if}
 	<button class="button" type="submit" disabled={isBusy}>
 		{isSearching ? '찾는 중…' : '찾아보기'}
@@ -61,7 +67,7 @@
 </form>
 
 {#if options != null}
-	<section class="add-card">
+	<section class="game-card add-card">
 		<h2>검색 결과</h2>
 
 		{#if options.length === 0}
@@ -78,7 +84,7 @@
 
 				<div class="add-list">
 					{#each options as option (option._id)}
-						<label class="add-choice">
+						<label class="game-inset add-choice">
 							<input
 								type="radio"
 								name="selectedVocaId"

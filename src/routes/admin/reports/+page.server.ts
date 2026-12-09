@@ -5,7 +5,7 @@ import type { QuizReportAdminDraft } from '$lib/shared/types/quiz-report.type';
 import type { PartOfSpeech } from '$lib/shared/types/voca.type';
 import type { Actions, PageServerLoad } from './$types';
 
-import { requireAdminUser } from '$lib/server/admin';
+import { requireAdminUser } from '$lib/server/auth/admin';
 import { QUIZ_REPORT_APPLY_SECTIONS } from '$lib/shared/types/quiz-report.type';
 import {
 	acceptLatestQuizReportProposal,

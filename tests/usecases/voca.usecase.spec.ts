@@ -84,7 +84,7 @@ vi.mock('$lib/repositories/review.repository', () => ({
 	saveReview: saveReviewMock
 }));
 
-vi.mock('$lib/service/ai-judge.service', () => ({
+vi.mock('$lib/services/ai-judge.service', () => ({
 	NoValidQuizExamplesError: NoValidQuizExamplesErrorMock,
 	generateQuizCardSeed: generateQuizCardSeedMock,
 	validateCustomVocaInput: validateCustomVocaInputMock,
@@ -92,17 +92,17 @@ vi.mock('$lib/service/ai-judge.service', () => ({
 	buildQuizCardCreate: buildQuizCardCreateMock
 }));
 
-vi.mock('$lib/server/pending-review-signature', () => ({
+vi.mock('$lib/server/auth/pending-review-signature', () => ({
 	signPendingReview: signPendingReviewMock,
 	verifyPendingReviewSignature: verifyPendingReviewSignatureMock
 }));
 
-vi.mock('$lib/service/new-voca-limit.service', () => ({
+vi.mock('$lib/services/new-voca-limit.service', () => ({
 	assertCanStartNewVoca: assertCanStartNewVocaMock,
 	NewVocaLimitError: NewVocaLimitErrorMock
 }));
 
-vi.mock('$lib/service/voca.service', () => ({
+vi.mock('$lib/services/voca.service', () => ({
 	buildCustomVocaCreate: buildCustomVocaCreateMock,
 	applyGeneratedMetadata: applyGeneratedMetadataMock
 }));
@@ -110,7 +110,7 @@ vi.mock('$lib/service/voca.service', () => ({
 import { makeQuizCard, makeReview, makeVoca } from '../helpers/factories';
 import { makeFormData } from '../helpers/form-data';
 
-import * as VocaService from '$lib/service/voca.service';
+import * as VocaService from '$lib/services/voca.service';
 import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 import { PARTS_OF_SPEECH } from '$lib/shared/types/voca.type';
 import {

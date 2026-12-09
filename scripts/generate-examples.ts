@@ -7,12 +7,12 @@ import { examplePipeline, nextBatchSize, readExampleOptions } from './batch-opti
 import { readCheckpoint, saveCheckpoint, type ExampleCheckpoint } from './example-checkpoint.ts';
 import { saveGeneratedExamples } from './example-storage.ts';
 import { createLogFile } from './log-file.ts';
-import { queueDeferredExample } from '../src/lib/server/deferred-example.ts';
+import { resolveGenerationModel } from '../src/lib/server/ai/model-config.ts';
+import { queueDeferredExample } from '../src/lib/server/examples/deferred-example.ts';
 import {
 	reviewExamplesWithLuna,
 	type ExampleReviewResult
-} from '../src/lib/server/example-luna-review.ts';
-import { resolveGenerationModel } from '../src/lib/server/model-config.ts';
+} from '../src/lib/server/examples/example-luna-review.ts';
 import { normalizeApostrophes } from '../src/lib/shared/utils/english-text.util.ts';
 import { decodeHtmlEntities } from '../src/lib/shared/utils/html-entity.util.ts';
 import { isEnglishLexemeSurface } from '../src/lib/shared/utils/lexeme.util.ts';

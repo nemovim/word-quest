@@ -6,7 +6,7 @@ import { handle as authenticationHandle } from './auth.js';
 import type { Handle } from '@sveltejs/kit';
 
 import { initDb } from '$lib/server/db';
-import { getOrCreateUser } from '$lib/service/user.service';
+import { getOrCreateUser } from '$lib/services/user.service';
 
 export const init = async () => {
 	await initDb();

@@ -58,7 +58,9 @@ describe('review.repository', () => {
 		await findRecentDistinctAnsweredReviews('user-1', 500, ['excluded']);
 		const pipeline = aggregateMock.mock.calls[0][0];
 		expect(pipeline[0].$match.vocaId).toEqual({ $nin: ['excluded'] });
-		expect(pipeline.findIndex((stage: Record<string, unknown>) => '$limit' in stage)).toBeGreaterThan(0);
+		expect(
+			pipeline.findIndex((stage: Record<string, unknown>) => '$limit' in stage)
+		).toBeGreaterThan(0);
 	});
 
 	it('orders due reviews first with random tie breaking', async () => {
@@ -146,9 +148,6 @@ describe('review.repository', () => {
 			}),
 			{ $project: { _id: 0 } }
 		]);
-		expect(JSON.stringify(pipeline)).toContain(
-			JSON.stringify({ $not: [{ $in: ['$vocaId', ['reported', 'blocked']] }] })
-		);
 	});
 
 	it('counts each studied word once since Korean midnight', async () => {

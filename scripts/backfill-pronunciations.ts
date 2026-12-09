@@ -3,8 +3,8 @@ import { appendFile, readFile, rename, writeFile } from 'node:fs/promises';
 import mongoose from 'mongoose';
 
 import { createLogFile } from './log-file.ts';
-import { generateExamplePronunciations } from '../src/lib/server/example-pronunciation.ts';
-import { resolveGenerationModel } from '../src/lib/server/model-config.ts';
+import { resolveGenerationModel } from '../src/lib/server/ai/model-config.ts';
+import { generateExamplePronunciations } from '../src/lib/server/examples/example-pronunciation.ts';
 
 type Row = {
 	_id: string;

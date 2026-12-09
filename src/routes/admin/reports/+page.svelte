@@ -111,11 +111,11 @@
 {#if form?.success}
 	<p class="notice success" role="status">{form.message}</p>
 {:else if form?.error}
-	<aside class="post-it notice error" role="alert">{form.error}</aside>
+	<aside class="notice error" role="alert">{form.error}</aside>
 {/if}
 
 {#if data.reports.length === 0}
-	<section class="empty-state">
+	<section class="game-card empty-state">
 		<h2>처리할 신고가 없습니다</h2>
 		<p>새 신고가 들어오면 이곳에 표시됩니다.</p>
 	</section>
@@ -126,11 +126,11 @@
 			{@const currentVoca = item.voca}
 			{@const isPending = pendingReportId === item.report._id}
 			{@const snapshotVisible = visibleSnapshots[item.report._id] === true}
-			<article class="report-card" aria-busy={isPending}>
+			<article class="game-card report-card" aria-busy={isPending}>
 				<header class="report-meta">
 					<div class="badges">
 						{#each item.report.issues as issue (issue)}
-							<span class="issue">{issueLabels[issue]}</span>
+							<span class="game-pill danger">{issueLabels[issue]}</span>
 						{/each}
 					</div>
 					<time datetime={item.report.createdAt}>{formatDate(item.report.createdAt)}</time>
@@ -688,6 +688,8 @@
 	.notice,
 	.empty-state {
 		padding: var(--spacing-4);
+		border: var(--border);
+		border-radius: var(--radius-md);
 		background: var(--paper-soft);
 	}
 	.notice.success {
@@ -704,6 +706,8 @@
 		align-items: center;
 		gap: var(--spacing-3);
 		padding: var(--spacing-4);
+		border: var(--border);
+		border-radius: var(--radius-md);
 		color: var(--brown);
 		background: var(--yellow);
 	}
@@ -715,14 +719,12 @@
 		color: var(--ink-soft);
 	}
 	.spinner {
-		width: 1.5rem;
-		height: 1.5rem;
-		border: 0.2rem solid color-mix(in srgb, var(--brown) 25%, transparent);
-		border-top-color: var(--brown);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
+		--spinner-size: 1.5rem;
+		--spinner-border: 0.2rem;
+		--spinner-track: color-mix(in srgb, var(--brown) 25%, transparent);
 	}
 	.empty-state {
+		border-radius: var(--radius-lg);
 		padding-block: var(--spacing-16);
 		text-align: center;
 	}
@@ -736,8 +738,6 @@
 	}
 	.report-card {
 		padding: var(--spacing-5);
-		background: var(--paper-soft);
-		box-shadow: 0 0.3rem 0.85rem var(--shadow-soft);
 	}
 	.badges,
 	.resolution-actions {
@@ -746,16 +746,11 @@
 		justify-content: flex-start;
 		gap: var(--spacing-2);
 	}
-	.issue {
-		padding: var(--spacing-1) var(--spacing-3);
-		font-size: var(--text-sm);
-		font-weight: 800;
-		color: var(--red);
-		background: var(--rose);
-	}
 	blockquote {
 		padding: var(--spacing-3) var(--spacing-4);
+		border: var(--border);
 		border-left: 0.2rem solid var(--line-red);
+		border-radius: var(--radius-md);
 		background: var(--paper);
 		font-style: normal;
 	}
@@ -768,11 +763,9 @@
 		border: 0;
 		color: var(--brown);
 		background: transparent;
-		font: inherit;
 		font-weight: 800;
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
-		cursor: pointer;
 	}
 	.comparison {
 		display: grid;
@@ -787,6 +780,8 @@
 		align-content: start;
 		gap: var(--spacing-3);
 		padding: var(--spacing-4);
+		border: var(--border);
+		border-radius: var(--radius-md);
 		background: var(--paper);
 	}
 	.comparison h2 {
@@ -807,6 +802,7 @@
 	}
 	.changed {
 		padding: var(--spacing-2);
+		border-radius: var(--radius-sm);
 		color: var(--green-strong);
 		background: var(--green);
 	}
@@ -829,7 +825,8 @@
 	.pre-review-panel {
 		padding: var(--spacing-4);
 		background: var(--paper);
-		border: 0.12rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-md);
 	}
 	.pre-review-panel > header {
 		display: grid;
@@ -856,20 +853,20 @@
 	.resolution-form input {
 		width: 100%;
 		padding: var(--spacing-2);
-		border: 0.1rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-sm);
 		background: var(--paper-soft);
-		font: inherit;
 	}
 	.advanced-actions,
 	.manual-actions {
 		background: var(--paper);
-		border: 0.1rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-md);
 	}
 	.advanced-actions > summary,
 	.manual-actions > summary {
 		padding: var(--spacing-4);
 		font-weight: 800;
-		cursor: pointer;
 	}
 	.advanced-actions[open] > summary,
 	.manual-actions[open] > summary {
@@ -884,7 +881,8 @@
 	.draft-editor {
 		padding: var(--spacing-4);
 		background: var(--paper);
-		border: 0.12rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-md);
 	}
 	.draft-editor > header {
 		display: flex;
@@ -897,7 +895,8 @@
 		gap: var(--spacing-3);
 		margin: 0;
 		padding: var(--spacing-3);
-		border: 0.1rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-sm);
 	}
 	.section-toggle {
 		display: flex;
@@ -922,9 +921,9 @@
 	.draft-editor :is(input:not([type='checkbox']), select, textarea) {
 		width: 100%;
 		padding: var(--spacing-2);
-		border: 0.1rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-sm);
 		background: var(--paper-soft);
-		font: inherit;
 	}
 	.draft-editor textarea {
 		min-height: 5rem;
@@ -934,43 +933,29 @@
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: end;
 	}
-	.ai-message label {
+	.ai-message label,
+	.generate label {
 		display: grid;
 		gap: var(--spacing-1);
 		font-size: var(--text-sm);
 	}
-	.ai-message textarea {
+	.ai-message textarea,
+	.generate input {
 		width: 100%;
 		padding: var(--spacing-2);
-		border: 0.1rem solid var(--line);
+		border: var(--border);
+		border-radius: var(--radius-sm);
 		background: var(--paper);
-		font: inherit;
 	}
 	.ai-message textarea {
 		min-height: 4.5rem;
 		resize: vertical;
-	}
-	.button.danger {
-		color: var(--paper);
-		background: var(--red);
 	}
 	.generate {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr) auto;
 		align-items: end;
 		gap: var(--spacing-4);
-	}
-	.generate label {
-		display: grid;
-		gap: var(--spacing-1);
-		font-size: var(--text-sm);
-	}
-	.generate input {
-		width: 100%;
-		padding: var(--spacing-2);
-		border: 0.1rem solid var(--line);
-		background: var(--paper);
-		font: inherit;
 	}
 	@media (max-width: 48rem) {
 		.page-heading,
@@ -998,16 +983,6 @@
 		.example-fields label:first-child,
 		.example-fields label:nth-child(3) {
 			grid-column: auto;
-		}
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.spinner {
-			animation: none;
 		}
 	}
 </style>

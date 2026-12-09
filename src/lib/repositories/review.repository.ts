@@ -146,10 +146,6 @@ export async function getReviewSummary(
 	const isUnanswered = {
 		$and: [{ $eq: ['$correctCount', 0] }, { $eq: ['$wrongCount', 0] }]
 	};
-	const isAvailable =
-		excludedVocaIds.length === 0
-			? { $literal: true }
-			: { $not: [{ $in: ['$vocaId', excludedVocaIds] }] };
 	const [summary] = await ReviewModel.aggregate([
 		{
 			$match: { userId, ...(excludedVocaIds.length ? { vocaId: { $nin: excludedVocaIds } } : {}) }
@@ -174,11 +170,11 @@ export async function getReviewSummary(
 					}
 				},
 				dueReview: {
-					$max: { $cond: [{ $and: [isAnswered, { $lte: ['$dueAt', now] }, isAvailable] }, 1, 0] }
+					$max: { $cond: [{ $and: [isAnswered, { $lte: ['$dueAt', now] }] }, 1, 0] }
 				},
 				queuedNew: {
 					$max: {
-						$cond: [{ $and: [isUnanswered, { $lte: ['$dueAt', now] }, isAvailable] }, 1, 0]
+						$cond: [{ $and: [isUnanswered, { $lte: ['$dueAt', now] }] }, 1, 0]
 					}
 				},
 				highestAnsweredStage: { $max: { $cond: [isAnswered, '$reviewStage', null] } }
@@ -280,7 +276,9 @@ export async function countVocasFirstReviewedSince(
 	excludedVocaIds: string[] = []
 ): Promise<number> {
 	const [result] = await ReviewModel.aggregate([
-		{ $match: { userId, ...(excludedVocaIds.length ? { vocaId: { $nin: excludedVocaIds } } : {}) } },
+		{
+			$match: { userId, ...(excludedVocaIds.length ? { vocaId: { $nin: excludedVocaIds } } : {}) }
+		},
 		{ $group: { _id: '$vocaId', firstReviewedAt: { $min: '$createdAt' } } },
 		{ $match: { firstReviewedAt: { $gte: since } } },
 		{ $limit: limit },

@@ -49,7 +49,8 @@ const vocaSchema = new mongoose.Schema({
 		enum: Object.values(QUIZ_EXCLUSION_RULES)
 	},
 	synonymTexts: { type: [String], required: false, default: undefined },
-	synonymsUpdatedAt: { type: Date, required: false, default: null }
+	synonymsUpdatedAt: { type: Date, required: false, default: null },
+	hasExamples: { type: Boolean, required: false, default: undefined }
 });
 
 vocaSchema.index({ targetLang: 1, sourceText: 1 });
@@ -61,6 +62,11 @@ vocaSchema.index({ targetLang: 1, utilityScore: 1, originKey: 1 });
 vocaSchema.index({ utilityScore: 1, scoreReviewCount: 1, originKey: 1 });
 vocaSchema.index({ scoreEvaluatedAt: 1, originKey: 1 });
 vocaSchema.index({ quizExcludedByReportId: 1 });
+vocaSchema.index({ quizExclusionRule: 1 }, { sparse: true });
+vocaSchema.index(
+	{ scoreEvaluationDeferred: 1 },
+	{ partialFilterExpression: { scoreEvaluationDeferred: true } }
+);
 
 const VocaModel = mongoose.models.Voca ?? mongoose.model('Voca', vocaSchema);
 

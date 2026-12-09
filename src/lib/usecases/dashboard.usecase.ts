@@ -12,10 +12,12 @@ import { findPermanentlyExcludedVocaIds } from '$lib/repositories/voca.repositor
 import { LONG_TERM_REVIEW_STAGE } from '$lib/shared/types/general.type';
 import { getWeeklyLevelDelta } from '$lib/shared/utils/level.util';
 
-export async function loadRanking(user: User) {
+export async function loadRanking(user: User, preloadedExcludedVocaIds?: string[]) {
 	const [users, excluded] = await Promise.all([
 		findUsersForRanking(),
-		findPermanentlyExcludedVocaIds()
+		preloadedExcludedVocaIds != null
+			? Promise.resolve(preloadedExcludedVocaIds)
+			: findPermanentlyExcludedVocaIds()
 	]);
 	const counts = await countStudiedVocasByUser(excluded);
 	const countByUser = new Map(counts.map(({ userId, count }) => [userId, count]));
@@ -32,13 +34,22 @@ export async function loadRanking(user: User) {
 	});
 }
 
-export async function loadSummary(user: User): Promise<DashboardSummary> {
+export async function loadSummary(
+	user: User,
+	preloadedExcludedVocaIds?: string[]
+): Promise<DashboardSummary> {
 	const now = new Date();
 	const [pendingReportedVocaIds, reviewVocaIds] = await Promise.all([
 		findPendingReportedVocaIds(),
 		findReviewVocaIdsByUser(user._id)
 	]);
-	const permanentlyExcludedVocaIds = await findPermanentlyExcludedVocaIds(reviewVocaIds);
+	let permanentlyExcludedVocaIds: string[];
+	if (preloadedExcludedVocaIds != null) {
+		const reviewVocaIdSet = new Set(reviewVocaIds);
+		permanentlyExcludedVocaIds = preloadedExcludedVocaIds.filter((id) => reviewVocaIdSet.has(id));
+	} else {
+		permanentlyExcludedVocaIds = await findPermanentlyExcludedVocaIds(reviewVocaIds);
+	}
 	const excludedVocaIds = Array.from(
 		new Set([...pendingReportedVocaIds, ...permanentlyExcludedVocaIds])
 	);
@@ -53,4 +64,13 @@ export async function loadSummary(user: User): Promise<DashboardSummary> {
 		...reviewSummary,
 		weeklyLevelDelta: getWeeklyLevelDelta(user.currentLevel, user.levelHistory)
 	};
+}
+
+export async function loadDashboard(user: User) {
+	const permanentlyExcludedVocaIds = await findPermanentlyExcludedVocaIds();
+	const [summary, ranking] = await Promise.all([
+		loadSummary(user, permanentlyExcludedVocaIds),
+		loadRanking(user, permanentlyExcludedVocaIds)
+	]);
+	return { summary, ranking };
 }

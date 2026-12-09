@@ -108,6 +108,7 @@ async function findPreselectedVocas(input: {
 			const filter = {
 				...(input.targetLang == null ? {} : { targetLang: input.targetLang }),
 				utilityScore: { $gte: MIN_RECOMMENDED_UTILITY_SCORE },
+				hasExamples: { $ne: false },
 				scoreEvaluationDeferred: { $ne: true },
 				quizExcludedByReportId: { $exists: false },
 				quizExclusionRule: { $exists: false },
@@ -229,6 +230,12 @@ export async function findNewQuizCandidates(input: {
 
 export async function createQuizCard(quizCardData: QuizCardCreate): Promise<QuizCardEntity> {
 	const document = await QuizCardModel.create(quizCardData);
+	if (typeof VocaModel.updateOne === 'function') {
+		await VocaModel.updateOne(
+			{ _id: quizCardData.vocaId },
+			{ $set: { hasExamples: quizCardData.examples.length > 0 } }
+		);
+	}
 	return toPojo(document.toObject());
 }
 
@@ -242,6 +249,13 @@ export async function saveQuizCard(currentQuizCard: QuizCardEntity): Promise<Qui
 
 	if (document == null) {
 		throw new Error(`Quiz card not found: ${_id}`);
+	}
+
+	if (typeof VocaModel.updateOne === 'function') {
+		await VocaModel.updateOne(
+			{ _id: currentQuizCard.vocaId },
+			{ $set: { hasExamples: currentQuizCard.examples.length > 0 } }
+		);
 	}
 
 	return toPojo(document);

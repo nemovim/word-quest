@@ -2,8 +2,11 @@ import { fail } from '@sveltejs/kit';
 
 import type { Actions, PageServerLoad } from './$types';
 
-import { requireAdminUser } from '$lib/server/admin';
-import { listDeferredExamples, resolveDeferredExample } from '$lib/server/deferred-example';
+import { requireAdminUser } from '$lib/server/auth/admin';
+import {
+	listDeferredExamples,
+	resolveDeferredExample
+} from '$lib/server/examples/deferred-example';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	requireAdminUser(locals.user);

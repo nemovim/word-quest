@@ -7,7 +7,7 @@ import mongoose from 'mongoose';
 import { createLogFile } from './log-file.ts';
 import { classifyQuizExclusion, type ExclusionContext } from './voca-exclusion-rules.ts';
 import { normalizeLemma, parseWordnetXml } from './wordnet-synonyms.ts';
-import { lookupCmuPronunciations } from '../src/lib/server/cmu-pronunciation.ts';
+import { lookupCmuPronunciations } from '../src/lib/server/examples/cmu-pronunciation.ts';
 import { MIN_RECOMMENDED_UTILITY_SCORE } from '../src/lib/shared/types/general.type.ts';
 import { decodeHtmlEntities } from '../src/lib/shared/utils/html-entity.util.ts';
 

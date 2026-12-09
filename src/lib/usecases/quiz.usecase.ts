@@ -1,14 +1,15 @@
 import type { AnswerMemo } from '$lib/shared/types/answer-memo.type';
 import type { QuizCard, QuizExample } from '$lib/shared/types/quiz-card.type';
 import type { QuizEncounter, QuizPageData } from '$lib/shared/types/quiz.type';
-import type { Review, ReviewCreate } from '$lib/shared/types/review.type';
+import type { Review, ReviewCreate, ReviewEntity } from '$lib/shared/types/review.type';
 import type { User } from '$lib/shared/types/user.type';
 import type { Voca } from '$lib/shared/types/voca.type';
 
 import {
 	findNewQuizCandidates,
 	findQuizCardByVocaId,
-	findQuizCardsByVocaIds
+	findQuizCardsByVocaIds,
+	type QuizCandidate
 } from '$lib/repositories/quiz-card.repository';
 import {
 	findPendingReportedVocaIds,
@@ -28,17 +29,18 @@ import {
 	findPermanentlyExcludedVocaIds,
 	findVocaByIds,
 	findVocaDifficultiesByIds,
+	getCachedPermanentlyExcludedVocaIds,
 	getVocaById,
 	updateVocaDifficultyIfCurrent
 } from '$lib/repositories/voca.repository';
 import {
 	lookupCmuPronunciations,
 	storedCmuPronunciationToIpa
-} from '$lib/server/cmu-pronunciation';
-import { judgeAnswer, judgeSynonymAnswer } from '$lib/service/ai-judge.service';
-import { findCachedJudge, saveJudgeResult } from '$lib/service/answer-memo.service';
-import { rebuildUserLevel, saveUser } from '$lib/service/user.service';
-import { calculateAdjustedDifficulty } from '$lib/service/voca.service';
+} from '$lib/server/examples/cmu-pronunciation';
+import { judgeAnswer, judgeSynonymAnswer } from '$lib/services/ai-judge.service';
+import { findCachedJudge, saveJudgeResult } from '$lib/services/answer-memo.service';
+import { rebuildUserLevel, saveUser } from '$lib/services/user.service';
+import { calculateAdjustedDifficulty } from '$lib/services/voca.service';
 import {
 	AI_JUDGE_REASON_CODES,
 	DEFAULT_QUIZ_SESSION_SIZE,
@@ -81,6 +83,7 @@ type QuizTarget = {
 type QuizBaseRequest = QuizTarget & {
 	user: User;
 	isRetry?: boolean;
+	onUserUpdated?: (user: User) => void;
 };
 
 type QuizWrongFeedback = {
@@ -353,8 +356,14 @@ function getEnglishPronunciationIpa(currentVoca: Voca, example: QuizExample): st
 }
 
 async function refreshUserLevel(currentUser: User, now: Date): Promise<User> {
-	const reviewVocaIds = await findReviewVocaIdsByUser(currentUser._id);
-	const excluded = await findPermanentlyExcludedVocaIds(reviewVocaIds);
+	const cachedExcluded = getCachedPermanentlyExcludedVocaIds();
+	let excluded: string[];
+	if (cachedExcluded != null) {
+		excluded = cachedExcluded;
+	} else {
+		const reviewVocaIds = await findReviewVocaIdsByUser(currentUser._id);
+		excluded = await findPermanentlyExcludedVocaIds(reviewVocaIds);
+	}
 	const levelReviews = await findRecentDistinctAnsweredReviews(currentUser._id, 500, excluded);
 	const levelVocaIds = levelReviews.map((currentReview) => currentReview.vocaId);
 	const levelVocas = levelVocaIds.length === 0 ? [] : await findVocaDifficultiesByIds(levelVocaIds);
@@ -485,6 +494,82 @@ async function adjustDifficultyAfterFirstResult(
 	}
 }
 
+async function loadUnavailableVocaIds(userId: string): Promise<string[]> {
+	const [pendingReportedVocaIds, reviewVocaIds] = await Promise.all([
+		findPendingReportedVocaIds(),
+		findReviewVocaIdsByUser(userId)
+	]);
+	const permanentlyExcludedVocaIds = await findPermanentlyExcludedVocaIds(reviewVocaIds);
+	return [...pendingReportedVocaIds, ...permanentlyExcludedVocaIds];
+}
+
+function buildEncountersFromReviews(
+	reviews: ReviewEntity[],
+	quizCardMap: Map<string, QuizCard>,
+	vocaMap: Map<string, Voca>
+): { encounters: QuizEncounter[]; lastQuizExampleId?: string } {
+	const encounters: QuizEncounter[] = [];
+	let lastQuizExampleId: string | undefined;
+
+	for (const currentReview of reviews) {
+		const currentQuizCard = quizCardMap.get(currentReview.vocaId);
+		if (currentQuizCard == null || currentQuizCard.examples.length === 0) {
+			continue;
+		}
+		const currentVoca = vocaMap.get(currentReview.vocaId);
+		if (currentVoca == null) {
+			continue;
+		}
+
+		const currentExample = pickWeightedQuizExample(
+			currentQuizCard.examples,
+			currentReview.exampleScoreById,
+			lastQuizExampleId
+		);
+		const encounter = buildEncounter(
+			currentReview,
+			currentVoca,
+			currentExample,
+			currentReview.promptLang,
+			currentReview.answerLang
+		);
+		encounters.push(encounter);
+		lastQuizExampleId = encounter.quizExampleId;
+	}
+
+	return { encounters, lastQuizExampleId };
+}
+
+function buildEncountersFromCandidates(
+	candidates: QuizCandidate[],
+	directionMode: QuizDirectionMode,
+	initialLastExampleId?: string
+): QuizEncounter[] {
+	const encounters: QuizEncounter[] = [];
+	let lastQuizExampleId = initialLastExampleId;
+
+	for (const candidate of candidates) {
+		const directionPair = getDirectionPair(candidate.voca, directionMode);
+		const currentExample = pickWeightedQuizExample(
+			candidate.quizCard.examples,
+			{},
+			lastQuizExampleId
+		);
+		const encounter = buildEncounter(
+			{ reviewStage: 0, correctCount: 0, wrongCount: 0 },
+			candidate.voca,
+			currentExample,
+			directionPair.promptLang,
+			directionPair.answerLang
+		);
+
+		encounters.push(encounter);
+		lastQuizExampleId = encounter.quizExampleId;
+	}
+
+	return encounters;
+}
+
 export async function loadQuizPage(
 	currentUser: User,
 	directionMode: QuizDirectionMode = QUIZ_DIRECTION_MODES.KO_TO_TARGET
@@ -492,12 +577,7 @@ export async function loadQuizPage(
 	const now = new Date();
 	const directionField =
 		directionMode === QUIZ_DIRECTION_MODES.TARGET_TO_KO ? 'answerLang' : 'promptLang';
-	const [pendingReportedVocaIds, reviewVocaIds] = await Promise.all([
-		findPendingReportedVocaIds(),
-		findReviewVocaIdsByUser(currentUser._id)
-	]);
-	const permanentlyExcludedVocaIds = await findPermanentlyExcludedVocaIds(reviewVocaIds);
-	const unavailableVocaIds = [...pendingReportedVocaIds, ...permanentlyExcludedVocaIds];
+	const unavailableVocaIds = await loadUnavailableVocaIds(currentUser._id);
 	const dueReviewGroups = await findDueReviewGroupsByUser(
 		currentUser._id,
 		directionField,
@@ -522,40 +602,13 @@ export async function loadQuizPage(
 	const quizCardMap = new Map(dueQuizCards.map((quizCard) => [quizCard.vocaId, quizCard]));
 	const vocaMap = new Map(dueVocas.map((voca) => [voca._id, voca]));
 
-	const encounters: QuizEncounter[] = [];
-	let lastQuizExampleId: string | undefined;
-
-	for (const currentReview of availableReviews) {
-		const currentQuizCard = quizCardMap.get(currentReview.vocaId);
-
-		if (currentQuizCard == null || currentQuizCard.examples.length === 0) {
-			continue;
-		}
-
-		const currentVoca = vocaMap.get(currentReview.vocaId);
-
-		if (currentVoca == null) {
-			continue;
-		}
-
-		const currentExample = pickWeightedQuizExample(
-			currentQuizCard.examples,
-			currentReview.exampleScoreById,
-			lastQuizExampleId
-		);
-		const encounter = buildEncounter(
-			currentReview,
-			currentVoca,
-			currentExample,
-			currentReview.promptLang,
-			currentReview.answerLang
-		);
-		encounters.push(encounter);
-		lastQuizExampleId = encounter.quizExampleId;
-	}
+	const { encounters, lastQuizExampleId } = buildEncountersFromReviews(
+		availableReviews,
+		quizCardMap,
+		vocaMap
+	);
 
 	const candidateLimit = DEFAULT_QUIZ_SESSION_SIZE - encounters.length;
-	let candidates: Awaited<ReturnType<typeof findNewQuizCandidates>> = [];
 	if (!hasDueReviews && candidateLimit > 0) {
 		const knownVocaIds =
 			reviewedVocaIds ??
@@ -564,30 +617,12 @@ export async function loadQuizPage(
 				directionField,
 				KOREAN_LANGUAGE_CODE
 			));
-		candidates = await findNewQuizCandidates({
+		const candidates = await findNewQuizCandidates({
 			currentLevel: currentUser.currentLevel,
 			excludedVocaIds: [...new Set([...knownVocaIds, ...unavailableVocaIds])],
 			limit: candidateLimit
 		});
-	}
-
-	for (const candidate of candidates) {
-		const directionPair = getDirectionPair(candidate.voca, directionMode);
-		const currentExample = pickWeightedQuizExample(
-			candidate.quizCard.examples,
-			{},
-			lastQuizExampleId
-		);
-		const encounter = buildEncounter(
-			{ reviewStage: 0, correctCount: 0, wrongCount: 0 },
-			candidate.voca,
-			currentExample,
-			directionPair.promptLang,
-			directionPair.answerLang
-		);
-
-		encounters.push(encounter);
-		lastQuizExampleId = encounter.quizExampleId;
+		encounters.push(...buildEncountersFromCandidates(candidates, directionMode, lastQuizExampleId));
 	}
 
 	return {
@@ -613,6 +648,19 @@ function toReviewCreate(currentReview: Review | ReviewCreate): ReviewCreate {
 	};
 }
 
+async function assertVocaRecordable(currentVoca: Voca, vocaId: string): Promise<void> {
+	if (
+		'quizExcludedByReportId' in currentVoca ||
+		currentVoca.quizExclusionRule != null ||
+		(currentVoca.utilityScore != null &&
+			currentVoca.utilityScore < MIN_RECOMMENDED_UTILITY_SCORE) ||
+		currentVoca.scoreEvaluationDeferred ||
+		(await hasPendingReportForVoca(vocaId))
+	) {
+		throw new Error('신고 처리 중이거나 퀴즈에서 제외된 단어는 학습 기록에 저장할 수 없습니다.');
+	}
+}
+
 async function recordQuizResult(
 	request: QuizBaseRequest,
 	result: 'correct' | 'pass',
@@ -622,16 +670,7 @@ async function recordQuizResult(
 	now: Date,
 	synonym?: SynonymAcceptance
 ): Promise<QuizSolvedFeedback> {
-	if (
-		'quizExcludedByReportId' in currentVoca ||
-		currentVoca.quizExclusionRule != null ||
-		(currentVoca.utilityScore != null &&
-			currentVoca.utilityScore < MIN_RECOMMENDED_UTILITY_SCORE) ||
-		currentVoca.scoreEvaluationDeferred ||
-		(await hasPendingReportForVoca(request.vocaId))
-	) {
-		throw new Error('신고 처리 중이거나 퀴즈에서 제외된 단어는 학습 기록에 저장할 수 없습니다.');
-	}
+	await assertVocaRecordable(currentVoca, request.vocaId);
 
 	const { currentReview, currentEncounter } = await loadQuizReviewContext(
 		request,
@@ -650,7 +689,8 @@ async function recordQuizResult(
 		await adjustDifficultyAfterFirstResult(currentVoca, request, result === 'correct');
 	}
 
-	await refreshUserLevel(request.user, now);
+	const updatedUser = await refreshUserLevel(request.user, now);
+	request.onUserUpdated?.(updatedUser);
 
 	return buildSolvedFeedback(
 		result,
@@ -737,6 +777,7 @@ export async function checkQuizAnswer(
 		answerText: string;
 		isRetry?: boolean;
 		passOnWrong?: boolean;
+		onUserUpdated?: (user: User) => void;
 	},
 	loadedVoca?: Voca
 ) {

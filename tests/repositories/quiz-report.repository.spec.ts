@@ -72,7 +72,7 @@ import {
 	hasPendingReportForVoca,
 	resolveQuizReport
 } from '$lib/repositories/quiz-report.repository';
-import { buildQuizReportVocaSnapshot } from '$lib/service/quiz-report-ai.service';
+import { buildQuizReportVocaSnapshot } from '$lib/services/quiz-report-ai.service';
 import {
 	QUIZ_REPORT_APPLY_SECTIONS,
 	QUIZ_REPORT_ISSUES,

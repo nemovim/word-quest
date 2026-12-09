@@ -21,20 +21,31 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<section class="solved-panel">
-	<div>
-		{#if solvedResult.acceptedAnswer}<small class="accepted"
-				>{solvedResult.reasonLabel} · 내 답: {solvedResult.acceptedAnswer}</small
-			>{/if}
-		<strong>{solvedResult.correctAnswer}</strong>
-		<small>[{solvedResult.pronunciationText}]</small>
-		{#if solvedResult.pronunciationIpa}<small>
-				영어 발음 {solvedResult.pronunciationIpa}</small
-			>{/if}
-		<small class="review"
-			>{solvedResult.status === 'pass' ? '넘김 · ' : ''}{solvedResult.nextReviewLabel} 뒤 복습</small
-		>
-		{#if solvedResult.acceptedAnswer}<small class="review">{solvedResult.hintText}</small>{/if}
+<section class="game-card solved-panel" class:is-pass={solvedResult.status === 'pass'}>
+	<div class="solved-body">
+		<div class="solved-meta">
+			<span
+				class="game-pill"
+				class:success={solvedResult.status !== 'pass'}
+				class:muted={solvedResult.status === 'pass'}
+			>
+				{solvedResult.status === 'pass' ? '넘김' : solvedResult.reasonLabel}
+			</span>
+			{#if solvedResult.acceptedAnswer}
+				<span class="accepted-note">내 답: <strong>{solvedResult.acceptedAnswer}</strong></span>
+			{/if}
+			<span class="game-pill review">{solvedResult.nextReviewLabel} 뒤 복습</span>
+		</div>
+		<div class="solved-main">
+			<strong class="solved-word">{solvedResult.correctAnswer}</strong>
+			<small class="pronunciation">[{solvedResult.pronunciationText}]</small>
+			{#if solvedResult.pronunciationIpa}
+				<small class="ipa">{solvedResult.pronunciationIpa}</small>
+			{/if}
+		</div>
+		{#if solvedResult.acceptedAnswer}
+			<small class="nuance-hint">{solvedResult.hintText}</small>
+		{/if}
 	</div>
 	<button type="button" class="button" onclick={onNext}>다음 →</button>
 </section>
@@ -44,19 +55,62 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.5rem 0.2rem;
+		gap: var(--spacing-4);
+		padding: 0.9rem 1rem;
+	}
+	.solved-panel:not(.is-pass) {
+		background: color-mix(in oklch, var(--paper) 65%, var(--green));
+	}
+	.solved-body {
+		display: grid;
+		gap: 0.35rem;
+		min-width: 0;
+	}
+	.solved-meta {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.4rem 0.6rem;
+	}
+	.accepted-note {
+		font-size: var(--text-xs);
+		color: var(--brown);
+	}
+	.solved-main {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.25rem 0.55rem;
+	}
+	.solved-word {
+		font-size: var(--text-xl);
+		color: var(--brown);
+		overflow-wrap: anywhere;
+	}
+	.pronunciation,
+	.ipa {
+		color: var(--ink-soft);
+		font-size: var(--text-sm);
+	}
+	.review {
+		color: var(--ink-soft);
+	}
+	.nuance-hint {
+		color: var(--ink-soft);
+		font-size: var(--text-xs);
+		line-height: 1.5;
 	}
 	button {
+		flex-shrink: 0;
 		white-space: nowrap;
 	}
-	small {
-		color: var(--ink-soft);
-		font-size: 0.8rem;
-	}
-	.review,
-	.accepted {
-		display: block;
-		margin-top: 0.2rem;
+	@media (max-width: 34rem) {
+		.solved-panel {
+			flex-direction: column;
+			align-items: stretch;
+		}
+		button {
+			width: 100%;
+		}
 	}
 </style>

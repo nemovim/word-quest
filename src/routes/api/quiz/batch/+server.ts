@@ -2,7 +2,7 @@ import { json } from '@sveltejs/kit';
 
 import type { RequestHandler } from './$types';
 
-import { assertExploring, beginExploration, refreshPlayer } from '$lib/server/game';
+import { assertExploring, beginExploration, refreshPlayer } from '$lib/server/game/combat';
 import { loadQuizPage, parseDirectionMode } from '$lib/usecases/quiz.usecase';
 
 export const POST: RequestHandler = async ({ locals, request }) => {

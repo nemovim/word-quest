@@ -46,14 +46,13 @@
 {/if}
 
 {#if !isSignIn}
-	<header class:compact={page.url.pathname === '/quiz' || page.url.pathname === '/'}>
+	<header>
 		<a href={resolve('/')} aria-label="워드 퀘스트 홈" data-sveltekit-preload-data="off">
-			<strong>wordquest<span aria-hidden="true">.</span></strong>
+			<strong class="wordmark">wordquest<span aria-hidden="true">.</span></strong>
 		</a>
 		<nav aria-label="주요 메뉴">
 			{#each links as link (link.href)}
 				<a
-					class="post-it"
 					href={resolve(link.href)}
 					data-sveltekit-preload-data={link.href === '/' ? 'off' : undefined}
 					aria-current={page.url.pathname === link.href ? 'page' : undefined}
@@ -63,14 +62,12 @@
 			{/each}
 			{#if isAdmin}
 				<a
-					class="post-it admin-link"
 					href={resolve('/admin/reports')}
 					aria-current={page.url.pathname.startsWith('/admin/reports') ? 'page' : undefined}
 				>
 					신고 관리
 				</a>
 				<a
-					class="post-it admin-link"
 					href={resolve('/admin/examples')}
 					aria-current={page.url.pathname.startsWith('/admin/examples') ? 'page' : undefined}
 					>보류 예문</a
@@ -82,53 +79,44 @@
 
 <main
 	class:study={page.url.pathname === '/quiz'}
-	class:game={!isSignIn}
+	class={!isSignIn ? 'game-card workspace' : undefined}
 	data-auth={isSignIn || undefined}
 >
 	{@render children()}
 </main>
 
 <style>
-	header.compact {
-		padding-top: 1rem;
-	}
-	main.study {
-		min-height: auto;
-		padding: 1rem clamp(0.75rem, 3vw, 1.6rem);
-	}
-
 	header,
 	main {
-		width: min(66rem, calc(100% - 2rem));
+		width: min(66rem, calc(100% - 2 * var(--spacing-4)));
 		margin-inline: auto;
 	}
 
 	header {
 		display: flex;
-		align-items: end;
+		align-items: center;
+		flex-wrap: wrap;
 		justify-content: space-between;
 		gap: var(--spacing-4);
-		padding-top: var(--spacing-10);
+		padding-block: var(--spacing-5) var(--spacing-3);
 	}
 
 	header > a {
-		/* border: 0.2rem solid var(--brown); */
-		border-radius: 0.5rem;
+		border: var(--border);
+		border-radius: var(--radius-md);
 		padding: var(--spacing-2) var(--spacing-4);
 		color: var(--brown);
-		background: var(--paper-deep);
+		background: var(--paper);
 		line-height: 1;
-		box-shadow: 0.1rem 0.2rem 0.4rem var(--shadow-soft);
-		transform: translateY(0.25rem);
+		box-shadow: var(--surface-shadow);
+		transition:
+			transform 0.15s,
+			box-shadow 0.15s;
 	}
 
-	header > a strong {
-		font-size: var(--text-2xl);
-		letter-spacing: -0.03em;
-	}
-
-	header > a strong span {
-		color: var(--line-red);
+	header > a:hover {
+		transform: translateY(-1px);
+		box-shadow: 0 4px 0 var(--paper-deep);
 	}
 
 	a {
@@ -137,79 +125,54 @@
 
 	nav {
 		display: flex;
-		align-items: end;
-		gap: var(--spacing-1);
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.25rem;
+		padding: 0.25rem;
+		border: var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--paper-deep);
 	}
 
 	nav a {
-		padding: var(--spacing-2) var(--spacing-4);
+		padding: 0.45rem 0.9rem;
+		border-radius: calc(var(--radius-lg) - 0.25rem);
+		font-size: var(--text-sm);
 		font-weight: 700;
-		color: var(--ink);
-		background: var(--yellow);
-		opacity: 0.72;
-		transform: translateY(0.25rem) rotate(-0.6deg);
+		color: var(--ink-soft);
+		background: transparent;
+		transition:
+			background-color 0.15s,
+			color 0.15s;
 	}
 
 	nav a:hover {
-		opacity: 0.9;
-		transform: translateY(0.12rem) rotate(-0.6deg);
-	}
-
-	nav a:nth-child(2) {
-		transform: translateY(0.25rem) rotate(0.5deg);
-	}
-
-	nav a:nth-child(2):hover {
-		transform: translateY(0.12rem) rotate(0.5deg);
-	}
-
-	nav a:nth-child(3) {
-		transform: translateY(0.25rem) rotate(-0.3deg);
-	}
-
-	nav a:nth-child(3):hover {
-		transform: translateY(0.12rem) rotate(-0.3deg);
-	}
-
-	nav a.admin-link {
-		background: var(--rose);
-		transform: translateY(0.25rem) rotate(0.7deg);
-	}
-
-	nav a.admin-link:hover {
-		transform: translateY(0.12rem) rotate(0.7deg);
-	}
-
-	nav a.admin-link[aria-current='page'] {
-		transform: rotate(0.7deg);
+		color: var(--brown);
+		background: color-mix(in oklch, var(--paper) 55%, transparent);
 	}
 
 	nav a[aria-current='page'] {
-		box-shadow: 0 0.3rem 0.8rem var(--shadow);
-		opacity: 1;
-		transform: rotate(-0.6deg);
-	}
-
-	nav a:nth-child(2)[aria-current='page'] {
-		transform: rotate(0.5deg);
-	}
-
-	nav a:nth-child(3)[aria-current='page'] {
-		transform: rotate(-0.3deg);
+		color: var(--brown);
+		background: var(--paper);
+		box-shadow: 0 2px 0 var(--line);
 	}
 
 	main {
-		min-height: 42rem;
-		padding-block: clamp(var(--spacing-5), 3.5vw, var(--spacing-10));
-		padding-inline: clamp(var(--spacing-6), 4.2vw, var(--spacing-12));
+		margin-bottom: var(--spacing-8);
+	}
+
+	main.study {
+		max-width: 52rem;
+		padding: clamp(var(--spacing-3), 2vw, var(--spacing-6));
+	}
+
+	.workspace {
+		padding: clamp(var(--spacing-3), 3.5vw, var(--spacing-8));
 		background: var(--paper);
-		box-shadow: 0 1.2rem 3rem var(--shadow);
 	}
 
 	main[data-auth='true'] {
-		padding: 0;
-		background: transparent;
-		box-shadow: none;
+		margin-bottom: 0;
 	}
 
 	.navigation-loading {
@@ -218,13 +181,14 @@
 		top: var(--spacing-3);
 		left: 50%;
 		overflow: hidden;
-		border-radius: 0.35rem;
+		border: var(--border);
+		border-radius: var(--radius-pill);
 		padding: var(--spacing-2) var(--spacing-4);
 		font-size: var(--text-sm);
 		font-weight: 700;
 		color: var(--brown);
-		background: var(--yellow);
-		box-shadow: 0 0.2rem 0.5rem var(--shadow);
+		background: var(--paper);
+		box-shadow: var(--surface-shadow);
 		transform: translateX(-50%);
 	}
 
@@ -250,31 +214,24 @@
 
 	@media (max-width: 42rem) {
 		header {
-			align-items: stretch;
-			flex-direction: column;
-			width: stretch;
-			padding-top: var(--spacing-4);
-		}
-
-		header > a {
-			width: fit-content;
-			margin-left: var(--spacing-4);
+			gap: var(--spacing-2);
+			padding-block: var(--spacing-3);
 		}
 
 		nav {
-			justify-content: stretch;
+			flex: 1 1 auto;
 		}
 
 		nav a {
-			flex: 1;
-			padding-inline: var(--spacing-2);
+			flex: 1 0 auto;
+			padding-inline: var(--spacing-3);
 			text-align: center;
 		}
+	}
 
-		main {
-			padding-block: var(--spacing-6);
-			padding-inline: var(--spacing-4);
-			width: stretch;
+	@media (prefers-reduced-motion: reduce) {
+		.navigation-loading::after {
+			animation: none;
 		}
 	}
 </style>

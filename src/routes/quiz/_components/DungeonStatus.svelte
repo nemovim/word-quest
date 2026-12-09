@@ -11,7 +11,7 @@
 	import BattleArena from '$lib/components/BattleArena.svelte';
 	import ChestStash from '$lib/components/ChestStash.svelte';
 	import ResourceIcon from '$lib/components/ResourceIcon.svelte';
-	import { createGameAudio } from '$lib/shared/utils/game-audio';
+	import { createGameAudio } from '$lib/shared/utils/game-audio.util';
 	import {
 		GOLEM_STONE_DROP_CHANCE,
 		monsterStats,
@@ -154,13 +154,14 @@
 	}
 </script>
 
-<aside class:rare={rareRevealed} aria-label="몬스터 전투">
+<aside class="game-card dungeon-hud" aria-label="몬스터 전투">
 	<div class="status-header">
 		<div class="status-summary">
 			<div class="resource-strip" aria-label="보유 자원">
 				{#each resources as resource (resource.kind)}
 					<div
-						class="resource"
+						class="game-pill resource"
+						class:reward={resource.kind === 'gold'}
 						aria-label={`${resource.name} ${resource.amount}`}
 						title={resource.name}
 					>
@@ -173,9 +174,11 @@
 			</div>
 			{#if player}
 				<div class="explorer" class:danger={player.hp <= 25}>
-					<span>{player.hp === 0 ? '탈진 · 회복 중' : '탐험 중'}</span>
+					<span class="game-pill" class:danger={player.hp <= 25}
+						>{player.hp === 0 ? '탈진 · 회복 중' : '탐험 중'}</span
+					>
 					{#key combat?.revision ?? game.revision}<div
-							class="vitality"
+							class="game-pill vitality"
 							class:hurt={!!reward?.playerDamage}
 							role="meter"
 							aria-label="내 체력"
@@ -207,10 +210,55 @@
 		{/if}
 	</div>
 
-	{#if showSoundOptions}<div class="heading">
+	<BattleArena {battle} {reward} eventId={combat?.revision ?? 0} />
+	{#key combat}
+		<div class="game-inset feedback" role="status">
+			{#if reward?.clear || reward?.damage || reward?.playerDamage || reward?.healing}
+				<span
+					class="game-pill"
+					class:success={!!reward?.damage || !!reward?.clear}
+					class:danger={!!reward?.playerDamage}
+				>
+					{reward?.clear
+						? '처치 성공'
+						: reward?.damage
+							? '명중'
+							: reward?.playerDamage
+								? '몬스터 반격'
+								: '몬스터 회복'}
+				</span>
+				{#if reward?.combo}
+					<span class="game-pill">{reward.combo}연계 +{reward.comboBonus}</span>
+				{/if}
+				{#if reward?.gold}
+					<span class="game-pill reward">골드 +{reward.gold}</span>
+				{/if}
+				{#if reward?.iron}
+					<span class="game-pill">철 +{reward.iron}</span>
+				{/if}
+				{#if reward?.silver}
+					<span class="game-pill">은 +{reward.silver}</span>
+				{/if}
+				{#if reward?.stones}
+					<span class="game-pill">강화석 +{reward.stones}</span>
+				{/if}
+				{#if reward?.chest}
+					<span class="game-pill reward">보물상자 발견</span>
+				{/if}
+				{#if reward?.playerDamage}
+					<span class="game-pill danger">체력 −{reward.playerDamage}</span>
+				{/if}
+				{#if reward?.healing}
+					<span class="game-pill">몬스터 회복 +{reward.healing}</span>
+				{/if}
+			{/if}
+		</div>
+	{/key}
+	<div class="battle-tools">
+		{#if showSoundOptions}
 			<button
 				bind:this={soundButton}
-				class="sound"
+				class="game-pill sound"
 				type="button"
 				aria-pressed={sound}
 				onclick={() => {
@@ -218,39 +266,33 @@
 					if (sound) audio.unlock();
 				}}>소리 {sound ? '켜짐' : '꺼짐'}</button
 			>
-		</div>{/if}
-	<BattleArena {battle} {reward} eventId={combat?.revision ?? 0} />
-	{#key combat}<p class="feedback" role="status">
-			{reward?.clear
-				? `${reward.combo ? `${reward.combo}연계! 추가 피해 +${reward.comboBonus} · ` : ''}처치 성공! 골드 +${reward.gold}${reward.iron ? ` · 철 +${reward.iron}` : ''}${reward.silver ? ` · 은 +${reward.silver}` : ''}${reward.stones ? ` · 강화석 +${reward.stones}` : ''}${reward.chest ? ' · 보물상자 발견!' : ''}`
-				: reward?.damage
-					? `${reward.combo ? `${reward.combo}연계! 추가 피해 +${reward.comboBonus} · ` : '명중!'}골드 +${reward.gold}`
-					: reward?.playerDamage
-						? `몬스터의 반격! 체력 −${reward.playerDamage}${reward.healing ? ` · 몬스터 회복 +${reward.healing}` : ''}`
-						: reward?.healing
-							? `몬스터가 체력을 ${reward.healing} 회복했어요.`
-							: ''}
-		</p>{/key}
-	<div class="battle-tools">
+		{/if}
 		<details>
-			<summary>전투 정보</summary>
-			<p>탈진 전에는 체력이 1분마다 2씩 회복돼요. 탈진하면 10분간 휴식이 필요해요.</p>
-			<p>
-				공격력 {game.attack} · 연계율 {game.comboRate.toFixed(1)}% · 현재 연속 정답
-				{comboCount}회 · 오답 피해: 단어 레벨 ×{battle.boss ? 3 : 2} · 넘기기: 일반 반격 + 몬스터 회복 ×3
-			</p>
-			<p>
-				명중 🪙 {(combat?.hitGold ?? game.hitGold ?? 1) * (battle.boss ? 2 : 1)}{battle.boss
-					? ' (보스 ×2)'
-					: ''} · 처치 보상 ×{monsterStats(battle.level ?? 10).rewardMultiplier.toFixed(2)} · 처치 상자
-				확률 {NORMAL_CHEST_DROP_CHANCE}% · 상자 ×{monsterStats(
-					battle.level ?? 10
-				).rewardMultiplier.toFixed(2)}
-			</p>
-			<p>
-				처치 특성: 슬라임은 골드, 버섯은 철, 박쥐는 은을 줘요. 골렘은
-				{GOLEM_STONE_DROP_CHANCE}% 확률로 강화석을 떨어뜨려요. 보스는 무작위 자원과 보물상자를 줘요.
-			</p>
+			<summary class="game-pill">전투 정보</summary>
+			<div class="combat-stats">
+				<div class="stat-tile"><small>공격력</small><b>{game.attack}</b></div>
+				<div class="stat-tile"><small>연계율</small><b>{game.comboRate.toFixed(1)}%</b></div>
+				<div class="stat-tile"><small>연속 정답</small><b>{comboCount}회</b></div>
+				<div class="stat-tile">
+					<small>명중 골드</small>
+					<b>+{(combat?.hitGold ?? game.hitGold ?? 1) * (battle.boss ? 2 : 1)}</b>
+				</div>
+				<div class="stat-tile">
+					<small>처치 배율</small>
+					<b>×{monsterStats(battle.level ?? 10).rewardMultiplier.toFixed(2)}</b>
+				</div>
+				<div class="stat-tile"><small>상자 확률</small><b>{NORMAL_CHEST_DROP_CHANCE}%</b></div>
+			</div>
+			<ul class="combat-notes">
+				<li>
+					오답 피해: 단어 레벨 ×{battle.boss ? 3 : 2} · 넘기기: 일반 반격 + 몬스터 회복 ×3
+				</li>
+				<li>체력은 1분마다 2씩 회복되며, 탈진 시 10분간 휴식이 필요합니다.</li>
+				<li>
+					슬라임은 골드, 버섯은 철, 박쥐는 은, 골렘은 {GOLEM_STONE_DROP_CHANCE}% 확률로 강화석,
+					보스는 전 자원 + 보물상자를 줍니다.
+				</li>
+			</ul>
 		</details>
 	</div>
 
@@ -362,51 +404,42 @@
 	.resource-strip {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem 1rem;
-		margin-bottom: 0.45rem;
+		gap: 0.35rem;
+		margin-bottom: 0.5rem;
 	}
 	.resource {
-		display: flex;
-		align-items: center;
-		gap: 0.45rem;
+		padding: 0.2rem 0.55rem;
 		min-width: 0;
 	}
 	.resource-icon {
-		font-size: 1.15rem;
-		color: var(--brown);
+		font-size: 1rem;
 	}
 	.resource b {
-		font-size: 0.8rem;
-		color: var(--brown);
-		font-variant-numeric: tabular-nums;
 		overflow-wrap: anywhere;
 	}
 	@media (max-width: 400px) {
 		.resource {
-			gap: 0.25rem;
+			gap: 0.2rem;
+			padding: 0.16rem 0.45rem;
 		}
 		.resource-icon {
-			font-size: 0.9rem;
-		}
-		.resource b {
-			font-size: 0.8rem;
+			font-size: 0.85rem;
 		}
 	}
 	.explorer {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding-bottom: 0.35rem;
-		margin-bottom: 0.4rem;
-		border-bottom: 1px solid var(--line);
-		font-size: 0.75rem;
+		padding-bottom: 0.45rem;
+		margin-bottom: 0.55rem;
+		border-bottom: 1px dashed var(--line);
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 	}
 	.vitality {
-		display: flex;
 		align-items: baseline;
 		gap: 0.25rem;
-		font-variant-numeric: tabular-nums;
+		padding: 0.14rem 0.55rem;
 	}
 	.vitality b {
 		font-size: 1rem;
@@ -417,7 +450,7 @@
 		color: var(--red);
 	}
 	.vitality small {
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 	.vitality .taken,
 	.vitality .restored {
@@ -426,25 +459,14 @@
 	}
 	.vitality .taken {
 		color: var(--red);
-	}
-	.vitality .restored {
-		color: #337442;
-	}
-	.heading {
-		position: relative;
-	}
-	.heading .sound {
-		position: absolute;
-		right: 0;
-		font-size: 0.7rem;
-	}
-
-	.taken {
-		color: #b7392e;
 		display: inline-block;
 		margin-right: 0.5rem;
 		animation: taken 0.65s ease-out;
 	}
+	.vitality .restored {
+		color: var(--green-strong);
+	}
+
 	.hurt {
 		animation: hurt 0.45s ease-out;
 	}
@@ -466,29 +488,44 @@
 			transform: scale(1);
 		}
 	}
-	@media (prefers-reduced-motion: reduce) {
-		.hurt,
-		.taken {
-			animation: none;
-		}
-	}
 
 	.battle-tools {
-		display: flex;
-		justify-content: space-between;
-		align-items: start;
-		gap: 0.6rem;
-		margin-top: 0.3rem;
-		font-size: 0.8rem;
+		display: flow-root;
+		margin-top: var(--spacing-3);
+		font-size: var(--text-xs);
 	}
 	.battle-tools details {
 		color: var(--ink-soft);
 	}
-	.battle-tools p {
-		margin: 0.4rem 0;
-	}
 	.battle-tools summary {
-		cursor: pointer;
+		padding: 0.22rem 0.65rem;
+	}
+	.combat-stats {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 0.4rem;
+		margin: 0.55rem 0 0.45rem;
+	}
+	.combat-stats .stat-tile {
+		gap: 0.1rem;
+		padding: 0.35rem 0.5rem;
+		border-radius: var(--radius-sm);
+	}
+	.combat-stats small {
+		font-size: 0.68rem;
+		color: var(--ink-soft);
+	}
+	.combat-stats b {
+		font-size: 0.85rem;
+		color: var(--brown);
+		font-variant-numeric: tabular-nums;
+	}
+	.combat-notes {
+		margin: 0;
+		padding-left: 1.1rem;
+		display: grid;
+		gap: 0.2rem;
+		line-height: 1.45;
 	}
 	.stash-corner {
 		flex-shrink: 0;
@@ -497,7 +534,14 @@
 		display: none;
 	}
 	.feedback {
-		text-align: center;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.35rem;
+		margin-top: 0.6rem;
+		padding: 0.45rem 0.65rem;
+		font-size: var(--text-xs);
 	}
 
 	.chest-dialog {
@@ -534,7 +578,6 @@
 		border: 0;
 		padding: 0;
 		background: transparent;
-		cursor: pointer;
 	}
 	.chest-dialog.tap-reveal .treasure {
 		z-index: 1;
@@ -606,9 +649,9 @@
 	}
 	.chest-dialog .collect {
 		padding: 0.8rem 1.5rem;
-		border: 1px solid var(--line);
+		border: var(--border);
 		border-radius: 2rem;
-		font-size: 1rem;
+		font-size: var(--text-base);
 		animation: none;
 	}
 	@keyframes grand-rattle {
@@ -666,35 +709,22 @@
 		}
 	}
 
-	aside {
-		padding: 0.7rem 1rem;
-		border: 1px solid var(--line);
-		border-radius: 1.2rem;
-		background: var(--paper-soft);
-		overflow: hidden;
+	.dungeon-hud {
+		padding: var(--spacing-3);
 	}
-	.heading {
-		display: flex;
-		align-items: center;
-		justify-content: center;
-		gap: 0.6rem;
-	}
+
 	.sound {
-		border: 0;
-		background: transparent;
-		color: var(--ink-soft);
-		cursor: pointer;
+		float: inline-end;
+		min-height: 28px;
+	}
+
+	.sound[aria-pressed='true'] {
+		background: var(--brown-soft);
 	}
 
 	small {
 		color: var(--ink-soft);
-		font-size: 0.75rem;
-	}
-	.feedback {
-		font-size: 0.85rem;
-		min-height: 1.3em;
-		margin: 0.7rem 0 0;
-		color: var(--brown);
+		font-size: var(--text-xs);
 	}
 
 	.treasure {
@@ -705,7 +735,7 @@
 		gap: 0.65rem;
 		margin-top: 1rem;
 		padding: 1.3rem 0.5rem;
-		border-radius: 0.8rem;
+		border-radius: var(--radius-md);
 		background: radial-gradient(ellipse at 50% 35%, #fff1ce, var(--paper-deep) 75%);
 		isolation: isolate;
 	}
@@ -714,8 +744,7 @@
 		width: 100px;
 		height: 90px;
 		border: 0;
-		background: none;
-		cursor: pointer;
+		background: transparent;
 		filter: drop-shadow(0 8px 5px #71512330);
 		transition: transform 0.2s;
 	}
@@ -736,7 +765,6 @@
 		border: 5px solid #e6b957;
 		border-radius: 4px 4px 10px 10px;
 		background: repeating-linear-gradient(0deg, #8d522f 0 13px, #734326 13px 16px);
-		box-sizing: border-box;
 	}
 	.lid {
 		position: absolute;
@@ -747,7 +775,6 @@
 		height: 28px;
 		border: 5px solid #efc86c;
 		border-radius: 16px 16px 3px 3px;
-		box-sizing: border-box;
 		background: #aa6d39;
 		transform-origin: 50% 100%;
 	}
@@ -792,7 +819,6 @@
 		animation: shine 8s linear infinite;
 	}
 	.rare .treasure {
-		overflow: hidden;
 		background: radial-gradient(ellipse at 50% 35%, #ffe9af, var(--paper-deep));
 	}
 	.rare .rays {
@@ -815,7 +841,7 @@
 		min-width: 62px;
 		padding: 0.7rem;
 		background: var(--paper);
-		border: 1px solid var(--line);
+		border: var(--border);
 		border-radius: 0.7rem;
 		font-size: 1.5rem;
 		animation: loot-pop 0.55s backwards;

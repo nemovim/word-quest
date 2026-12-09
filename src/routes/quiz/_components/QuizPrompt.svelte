@@ -203,18 +203,17 @@
 
 <svelte:window onkeydown={handleAnswerKeydown} />
 
-<section class="quiz-panel prompt-panel">
-	<small class="sentence-label">해석</small>
+<section class="game-card prompt-panel" aria-label="예문 빈칸 퀴즈">
+	<small class="game-pill soft sentence-label">해석</small>
 	<p>
 		{promptParts.before}<span class="highlight">{promptParts.text}</span>{promptParts.after}
 	</p>
 	<hr />
-	<small class="sentence-label">예문</small>
+	<small class="game-pill soft sentence-label">예문</small>
 	<p>
-		{answerParts.before}<span class="blanks" data-count={encounter.answerWordCount}
-			>{#if isSolved}
-				<span class="solved-answer">{solvedAnswer}</span>
-			{:else}<input
+		{answerParts.before}{#if isSolved}<span class="solved-answer">{solvedAnswer}</span>{:else}<span
+				class="blanks"
+				><input
 					bind:this={answerInput}
 					bind:value={answerText}
 					oninput={resizeAnswerInput}
@@ -226,10 +225,10 @@
 						? `예문 빈칸 답안, 첫 글자 힌트 ${wrongResult.initialHint}`
 						: '예문 빈칸 답안'}
 					placeholder={wrongResult?.initialHint ?? ''}
-				/>{/if}{#if !isSolved && encounter.answerWordCount > 1}<small class="word-count"
-					>{encounter.answerWordCount}단어</small
-				>{/if}</span
-		>{answerParts.after}
+				/>{#if encounter.answerWordCount > 1}<small class="game-pill word-count"
+						>{encounter.answerWordCount}단어</small
+					>{/if}</span
+			>{/if}{answerParts.after}
 	</p>
 
 	<div class="report-area">
@@ -240,7 +239,7 @@
 				문제 신고
 			</button>
 		{:else}
-			<form class="report-form" aria-busy={isReporting} onsubmit={submitReport}>
+			<form class="game-inset report-form" aria-busy={isReporting} onsubmit={submitReport}>
 				<fieldset>
 					<legend>문제 유형 (복수 선택 가능)</legend>
 					<div class="issue-options">
@@ -257,7 +256,7 @@
 						{/each}
 					</div>
 				</fieldset>
-				<label>
+				<label class="field">
 					<span>상세 설명 (선택)</span>
 					<textarea
 						bind:value={reportDetails}
@@ -282,7 +281,7 @@
 					</button>
 				</div>
 				{#if reportError}
-					<aside class="feedback-notice report-error" role="alert">{reportError}</aside>
+					<aside class="game-card feedback-notice report-error" role="alert">{reportError}</aside>
 				{/if}
 			</form>
 		{/if}
@@ -303,17 +302,34 @@
 		</form>
 		<div class="feedback-notes">
 			{#if wrongResult}
-				<aside class="wrong-answer" role="status">
-					<p class="submitted">
-						<strong>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</strong> · 내 답: {lastSubmittedAnswer}
-					</p>
-					{#if wrongAttemptCount >= 3}<small
-							>{maxWrongAttempts - wrongAttemptCount}번 더 틀리면 자동으로 넘겨요.</small
-						>{/if}
-					{#if wrongResult.spellingDistance != null}<p>
-							정답과 {wrongResult.spellingDistance}글자 차이예요. 철자를 확인해 보세요.
-						</p>{/if}
-					{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
+				<aside class="game-card wrong-answer" class:synonym={wrongResult.isSynonym} role="status">
+					<div class="wrong-header">
+						<span
+							class="game-pill"
+							class:danger={!wrongResult.isSynonym}
+							class:muted={wrongResult.isSynonym}
+							>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</span
+						>
+						<span class="submitted-answer">
+							<small>내 답</small>
+							<strong class="submitted-value">{lastSubmittedAnswer}</strong>
+						</span>
+						{#if wrongAttemptCount >= 3}
+							<span class="game-pill attempts-left">
+								남은 기회 {maxWrongAttempts - wrongAttemptCount}회
+							</span>
+						{/if}
+					</div>
+					{#if wrongResult.spellingDistance != null || wrongResult.hintText}
+						<div class="wrong-hints">
+							{#if wrongResult.spellingDistance != null}
+								<p>
+									정답과 <strong>{wrongResult.spellingDistance}글자</strong> 차이예요. 철자를 확인해 보세요.
+								</p>
+							{/if}
+							{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
+						</div>
+					{/if}
 					{#if showAiHelp && wrongResult.canJudge}
 						<button
 							type="button"
@@ -336,15 +352,15 @@
 				</aside>
 			{/if}
 			{#if pendingMessage}
-				<aside class="feedback-notice pending" role="status">
+				<aside class="game-card feedback-notice pending" role="status">
 					<p><span class="spinner" aria-hidden="true"></span>{pendingMessage}</p>
 				</aside>
 			{/if}
 			{#if localErrorMessage}
-				<aside class="feedback-notice answer-required" role="alert">
+				<aside class="game-card feedback-notice answer-required" role="alert">
 					<p>{localErrorMessage}</p>
 				</aside>
-			{:else if errorMessage}<aside class="feedback-notice message-error" role="alert">
+			{:else if errorMessage}<aside class="game-card feedback-notice message-error" role="alert">
 					{errorMessage}
 				</aside>{/if}
 		</div>
@@ -353,30 +369,17 @@
 
 <style>
 	.prompt-panel {
-		padding: 0.85rem 1rem;
-		border-radius: 0.8rem;
+		display: grid;
+		gap: var(--spacing-2);
+		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
+		background: var(--paper);
 	}
 	.sentence-label {
-		font-size: 0.7rem;
+		width: fit-content;
 	}
 	.result-panel {
-		gap: 0.5rem;
-		flex-wrap: wrap;
-	}
-	.feedback-notes {
-		flex-wrap: wrap;
-	}
-
-	.result-panel {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-	}
-	.prompt-panel {
-		gap: var(--spacing-2);
-		background: var(--paper);
-		border: 0.1rem solid var(--line);
-		box-shadow: 0 0.6rem 1.5rem var(--shadow-soft);
+		display: grid;
+		gap: var(--spacing-3);
 	}
 
 	p {
@@ -392,8 +395,8 @@
 	}
 
 	hr {
-		width: stretch;
-		border: none;
+		width: 100%;
+		border: 0;
 		border-top: 0.1rem dashed var(--line);
 		margin-block: var(--spacing-2);
 	}
@@ -406,20 +409,15 @@
 	}
 
 	.blanks input {
-		box-sizing: border-box;
 		width: 8rem;
 		min-width: 8rem;
 		max-width: min(45vw, 14rem);
 		border: 0;
 		border-bottom: 0.15rem solid var(--brown);
-		border-radius: 0.15rem 0.15rem 0 0;
+		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 		background: var(--paper-deep);
 		padding: 0 var(--spacing-2);
 		text-align: center;
-	}
-
-	.blanks input:focus {
-		outline: none;
 	}
 
 	.blanks input::placeholder {
@@ -433,10 +431,7 @@
 		right: 0.2rem;
 		z-index: 1;
 		padding: 0.08rem 0.3rem;
-		border: 0.08rem solid var(--line);
-		border-radius: 999px;
-		background: var(--paper-soft);
-		font-size: var(--text-xs, 0.7rem);
+
 		line-height: 1.2;
 		white-space: nowrap;
 		pointer-events: none;
@@ -445,28 +440,31 @@
 	.solved-answer {
 		padding: 0.05em 0.35em;
 		border-bottom: 0.16rem solid var(--brown);
+		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 		background: var(--paper-deep);
 		font-weight: 700;
 		overflow-wrap: anywhere;
 	}
 
 	.answer-actions {
-		display: flex;
-		justify-content: flex-end;
+		display: grid;
+		grid-template-columns: minmax(6rem, 1fr) 2fr;
 		gap: var(--spacing-3);
 	}
+
+	.answer-actions .button {
+		width: 100%;
+	}
 	.feedback-notes {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--spacing-4);
-		align-items: flex-start;
+		display: grid;
+		gap: var(--spacing-3);
+	}
+	.feedback-notes:empty {
+		display: none;
 	}
 	.feedback-notes p {
-		font-size: 0.85rem;
+		font-size: var(--text-sm);
 		margin: 0;
-	}
-	.submitted {
-		font-weight: 700;
 	}
 	.answer-required {
 		font-weight: 600;
@@ -479,54 +477,63 @@
 		gap: 0.45rem;
 		width: 100%;
 		min-width: 0;
-		padding: 0.7rem 0.85rem;
-		border: 1px solid var(--line);
-		border-radius: 0.7rem;
-		background: var(--paper-soft);
+		padding: 0.75rem 1rem;
 		color: var(--brown);
 		overflow-wrap: anywhere;
 	}
 	.wrong-answer {
 		display: grid;
-		gap: 0.25rem;
-		padding: 0.3rem 0.2rem;
-		font-size: 0.85rem;
-		color: var(--ink-soft);
+		gap: 0.55rem;
+		padding: 0.8rem 1rem;
+		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
-	.wrong-answer strong {
-		color: var(--brown);
+	.wrong-answer:not(.synonym) {
+		background: var(--red-soft);
 	}
-	.wrong-answer small {
-		font-size: 0.75rem;
+	.wrong-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem 0.65rem;
+	}
+	.submitted-answer {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.35rem;
+		font-size: var(--text-sm);
+	}
+	.submitted-answer small {
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 	}
-	.message-error {
-		color: var(--red);
+	.submitted-value {
+		padding: 0.1rem 0.45rem;
+		border: var(--border);
+		border-radius: var(--radius-xs);
+		background: var(--paper);
+		color: var(--brown);
+		font-weight: 700;
+	}
+	.attempts-left {
+		margin-left: auto;
+		color: var(--ink-soft);
+	}
+	.wrong-hints {
+		display: grid;
+		gap: 0.25rem;
+		padding-top: 0.45rem;
+		border-top: 1px dashed var(--line);
+		color: var(--ink-soft);
+		line-height: 1.55;
+	}
+	.wrong-hints strong {
+		color: var(--brown);
 	}
 	.pending p {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-	}
-	.spinner {
-		flex: none;
-		width: 0.9rem;
-		height: 0.9rem;
-		border: 2px solid var(--line);
-		border-top-color: var(--brown);
-		border-radius: 50%;
-		animation: spin 0.8s linear infinite;
-	}
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@media (prefers-reduced-motion: reduce) {
-		.spinner {
-			animation: none;
-		}
 	}
 
 	.highlight {
@@ -549,7 +556,6 @@
 		color: var(--ink-soft);
 		font-size: var(--text-sm);
 		text-decoration: underline;
-		cursor: pointer;
 	}
 
 	.report-form {
@@ -558,24 +564,11 @@
 		gap: var(--spacing-3);
 		padding: var(--spacing-3);
 		margin-top: var(--spacing-2);
-		border: 0.1rem solid var(--line);
 		background: var(--paper-soft);
 	}
 
 	.report-form > label {
-		display: grid;
-		gap: var(--spacing-1);
-		justify-items: stretch;
 		font-size: var(--text-sm);
-	}
-
-	.report-form textarea {
-		width: 100%;
-		padding: var(--spacing-2);
-		border: 0.1rem solid var(--line);
-		border-radius: 0.3rem;
-		background: var(--paper);
-		font: inherit;
 	}
 
 	.report-form textarea {
@@ -613,7 +606,7 @@
 	}
 
 	.report-success {
-		color: var(--green-deep, var(--ink-soft));
+		color: var(--green-strong);
 	}
 
 	.report-error {

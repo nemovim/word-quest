@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 
-import { loadGameView } from '$lib/server/game';
+import { loadGameView } from '$lib/server/game/combat';
 import { loadQuizPage, parseDirectionMode } from '$lib/usecases/quiz.usecase';
 
 export const load: PageServerLoad = async ({ locals, url }) => {

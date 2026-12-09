@@ -153,6 +153,7 @@ describe('quiz-card.repository', () => {
 		expect(vocaFindMock).toHaveBeenCalledWith({
 			$or: [{ difficultyLevel: { $gte: 3.5, $lt: 4 } }, { difficultyLevel: { $gt: 4, $lt: 4.5 } }],
 			utilityScore: { $gte: 2 },
+			hasExamples: { $ne: false },
 			scoreEvaluationDeferred: { $ne: true },
 			quizExcludedByReportId: { $exists: false },
 			quizExclusionRule: { $exists: false },
@@ -161,6 +162,7 @@ describe('quiz-card.repository', () => {
 		expect(vocaFindMock).toHaveBeenCalledWith({
 			difficultyLevel: 4,
 			utilityScore: { $gte: 2 },
+			hasExamples: { $ne: false },
 			scoreEvaluationDeferred: { $ne: true },
 			quizExcludedByReportId: { $exists: false },
 			quizExclusionRule: { $exists: false },

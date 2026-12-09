@@ -2,12 +2,14 @@
 	import { signOut } from '@auth/sveltekit/client';
 	import Download from '@lucide/svelte/icons/download';
 	import Heart from '@lucide/svelte/icons/heart';
+	import Swords from '@lucide/svelte/icons/swords';
 	import { onMount, untrack } from 'svelte';
 
 	import { version } from '../../package.json';
 
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import ChestStash from '$lib/components/ChestStash.svelte';
 	import Forge from '$lib/components/Forge.svelte';
 	import { pwaInstallPrompt, requestPwaInstall } from '$lib/shared/utils/pwa-install.util';
 
@@ -18,6 +20,8 @@
 			? savedMaxHp.value
 			: data.game.armor.maxHp
 	);
+	const currentHp = $derived(data.game.player?.hp ?? maxHp);
+	const hpPercent = $derived(maxHp > 0 ? Math.max(0, Math.min(100, (currentHp / maxHp) * 100)) : 0);
 	let showIosInstallOption = $state(false);
 	let showIosInstallHelp = $state(false);
 	let now = $state(untrack(() => data.game.serverNow));
@@ -32,9 +36,9 @@
 		`${summary.weeklyLevelDelta > 0 ? '+' : ''}${summary.weeklyLevelDelta.toFixed(2)}`
 	);
 	const notes = $derived([
-		{ value: summary.todayStudiedCount, label: '오늘 학습', state: 'due' },
-		{ value: summary.learningCount, label: '학습 중', state: 'learning' },
-		{ value: summary.memorizedCount, label: '기억한 단어', state: 'memorized' }
+		{ value: summary.todayStudiedCount, label: '오늘 학습' },
+		{ value: summary.learningCount, label: '학습 중' },
+		{ value: summary.memorizedCount, label: '기억한 단어' }
 	]);
 
 	onMount(() => {
@@ -61,73 +65,71 @@
 </script>
 
 <div class="dashboard">
-	<div class="left-column">
-		<section class="overview" aria-label="학습 현황">
+	<div class="record">
+		<section class="game-card overview" aria-label="학습 현황">
 			<header>
-				<div>
-					<small>나의 어휘 레벨</small>
-					<h1>{(Math.floor(data.user.currentLevel * 100) / 100).toFixed(2)}</h1>
-				</div>
-				<div class="overview-corner">
-					<span>최근 7일 {weeklyDelta}</span>
-				</div>
+				<h1>
+					어휘 레벨
+					<strong>{(Math.floor(data.user.currentLevel * 100) / 100).toFixed(2)}</strong>
+				</h1>
+				<span class="game-pill" class:success={summary.weeklyLevelDelta > 0}>
+					최근 7일 {weeklyDelta}
+				</span>
 			</header>
 			<div class="counts">
-				{#each notes as note (note.label)}<div>
+				{#each notes as note (note.label)}<div class="stat-tile">
 						<strong>{note.value}</strong><small>{note.label}</small>
 					</div>{/each}
 			</div>
 			<div class="adventure-status" aria-label="탐험 현황">
-				<span
-					class="health"
-					aria-label={`체력 ${data.game.player?.hp ?? maxHp} / ${maxHp}`}
+				<div
+					class="game-inset health-box"
+					aria-label={`체력 ${currentHp} / ${maxHp}`}
 					title="현재 체력 / 최대 체력"
 				>
-					<Heart size={19} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
-					<strong>{data.game.player?.hp ?? maxHp}<small> / {maxHp}</small></strong>
-				</span>
-				<a
-					href={resolve('/quiz')}
-					aria-label={`보물상자 ${data.game.battle.chests.length}개 보러가기`}
-					title="보물상자"
-				>
-					<svg class="chest-icon" viewBox="0 0 28 26" fill="none" aria-hidden="true">
-						<path d="M3 12V9a6 6 0 0 1 6-6h10a6 6 0 0 1 6 6v3" fill="#d7ab73" />
-						<path d="M3 12h22v10H3Z" fill="#bb8655" />
-						<path
-							d="M3 12V9a6 6 0 0 1 6-6h10a6 6 0 0 1 6 6v13H3V12Zm0 0h22"
-							stroke="#795535"
-							stroke-width="1.7"
-							stroke-linejoin="round"
-						/>
-						<path d="M8 4v17M20 4v17" stroke="#efd49e" stroke-width="2" />
-						<rect x="12" y="10" width="4" height="6" rx="1" fill="#f1d69c" stroke="#8a623b" />
-					</svg>
-					<strong>{data.game.battle.chests.length}</strong>
-				</a>
+					<div class="health-head">
+						<span class="health-label">
+							<Heart size={16} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
+							체력
+						</span>
+						<strong>{currentHp}<small> / {maxHp}</small></strong>
+					</div>
+					<div class="game-bar" aria-hidden="true">
+						<span
+							class="game-bar-fill"
+							style={`width:${hpPercent}%;--bar-color:${hpPercent <= 25 ? 'var(--red)' : '#c46569'}`}
+						></span>
+					</div>
+				</div>
+				<ChestStash count={data.game.battle.chests.length} href="/quiz" />
 			</div>
 			{#if recoverySeconds > 0}
 				<button class="button explore" disabled
 					>탈진 · 회복 중 {Math.floor(recoverySeconds / 60)}분 {recoverySeconds % 60}초</button
 				>
 			{:else}
-				<a class="button explore" href={resolve('/quiz')}>던전 학습 →</a>
+				<a class="button explore" href={resolve('/quiz')}>
+					<Swords size={20} aria-hidden="true" />
+					던전 학습
+				</a>
 			{/if}
 
 			<small class="total">누적 {summary.totalReviewCount}개 학습</small>
 		</section>
-		<section class="ranking" aria-labelledby="ranking-title">
+		<section class="game-card ranking" aria-labelledby="ranking-title">
 			<header>
 				<h2 id="ranking-title">어휘 레벨 순위</h2>
-				<small>전체 {data.ranking.length}명</small>
+				<span class="game-pill">전체 {data.ranking.length}명</span>
 			</header>
 			<ol class="ranking-list">
 				{#each data.ranking as entry, index (index)}
 					<li class:current-user={entry.isCurrentUser}>
-						<span class="rank">{entry.rank}</span>
+						<span class="rank" data-rank={entry.rank <= 3 ? entry.rank : undefined}
+							>{entry.rank}</span
+						>
 						<span class="ranking-name"
 							>{entry.name}{#if entry.isCurrentUser}
-								<small>나</small>{/if}</span
+								<span class="game-pill soft me-badge">나</span>{/if}</span
 						>
 						<span class="studied-count">{entry.studiedCount}개 학습</span>
 						<strong>{(Math.floor(entry.level * 100) / 100).toFixed(2)}</strong>
@@ -166,7 +168,7 @@
 </footer>
 
 {#if showIosInstallHelp}
-	<aside id="ios-install-help" class="post-it install-help" aria-labelledby="install-help-title">
+	<aside id="ios-install-help" class="game-card install-help" aria-labelledby="install-help-title">
 		<h2 id="install-help-title">아이폰에 설치하기</h2>
 		<ol>
 			<li>Safari에서 이 페이지를 열어 주세요.</li>
@@ -183,69 +185,62 @@
 <style>
 	.adventure-status {
 		display: flex;
-		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.65rem;
+		margin-bottom: 0.9rem;
+	}
+	.health-box {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: 0.35rem;
+		padding: 0.5rem 0.7rem;
+	}
+	.health-head {
+		display: flex;
+		align-items: center;
 		justify-content: space-between;
-		gap: 0.5rem 1rem;
-		margin-bottom: 0.75rem;
-		font-size: 0.85rem;
+		gap: 0.5rem;
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 	}
-	.adventure-status > span,
-	.adventure-status > a {
+	.health-label {
 		display: inline-flex;
 		align-items: center;
-		gap: 0.45rem;
-		min-height: 2rem;
-	}
-	.adventure-status .health {
+		gap: 0.3rem;
 		color: #c46569;
+		font-weight: 700;
 	}
-	.adventure-status strong small {
-		color: var(--ink-soft);
-		font-size: 0.75rem;
-		font-weight: 400;
-	}
-	.chest-icon {
-		width: 1.65rem;
-		height: 1.5rem;
-	}
-	.adventure-status strong {
+	.health-head strong {
 		color: var(--ink);
+		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 	}
-	.adventure-status a {
-		color: inherit;
-		text-decoration: none;
-	}
-	.adventure-status a:hover {
-		text-decoration: underline;
-	}
-	.overview-corner {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-end;
-		gap: 0.2rem;
+	.health-head strong small {
+		color: var(--ink-soft);
+		font-size: var(--text-xs);
+		font-weight: 400;
 	}
 	.dashboard {
 		display: grid;
 		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
 		align-items: start;
-		gap: 1.2rem;
+		gap: var(--spacing-5);
 	}
-	.left-column {
+
+	.record {
 		display: grid;
-		gap: 1.2rem;
+		gap: var(--spacing-5);
 		min-width: 0;
 	}
-	.ranking {
-		padding: 1.2rem;
-		border: 1px solid var(--line);
-		border-radius: 1.2rem;
-		background: var(--paper-soft);
+
+	.ranking,
+	.overview {
+		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
 	}
 	.ranking h2 {
 		margin: 0;
-		font-size: 1rem;
+		font-size: var(--text-lg);
 	}
 	.ranking-list {
 		list-style: none;
@@ -256,10 +251,10 @@
 	}
 	.ranking-list li {
 		display: grid;
-		grid-template-columns: 2rem minmax(0, 1fr) auto auto;
+		grid-template-columns: 1.85rem minmax(0, 1fr) auto auto;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0.55rem 0.4rem;
+		padding: 0.5rem 0.55rem;
 		border-bottom: 1px solid var(--line);
 		font-size: 0.9rem;
 	}
@@ -267,33 +262,58 @@
 		border-bottom: 0;
 	}
 	.ranking-list .current-user {
+		border: var(--border);
+		border-radius: var(--radius-md);
 		background: var(--paper);
-		border-radius: 0.5rem;
+		box-shadow: 0 2px 0 var(--paper-deep);
 	}
 	.rank {
+		display: grid;
+		place-items: center;
+		width: 1.7rem;
+		height: 1.7rem;
+		border: var(--border);
+		border-radius: 50%;
+		background: var(--paper-deep);
 		color: var(--ink-soft);
+		font-size: var(--text-xs);
+		font-weight: 700;
 		font-variant-numeric: tabular-nums;
 	}
+	.rank[data-rank='1'] {
+		border-color: #d3b26a;
+		background: #f2dfb1;
+		color: #7a5216;
+	}
+	.rank[data-rank='2'] {
+		border-color: #c5bfb4;
+		background: #eae6de;
+		color: #565047;
+	}
+	.rank[data-rank='3'] {
+		border-color: #cca786;
+		background: #edd7c2;
+		color: #784b2a;
+	}
 	.ranking-name {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		flex-wrap: wrap;
 		overflow-wrap: anywhere;
 	}
-	.ranking-name small {
-		color: var(--ink-soft);
-		margin-left: 0.3rem;
+	.me-badge {
+		padding: 0.05rem 0.4rem;
+		font-size: 0.68rem;
 	}
 	.studied-count {
 		color: var(--ink-soft);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		white-space: nowrap;
 	}
 	.ranking-list strong {
+		color: var(--brown);
 		font-variant-numeric: tabular-nums;
-	}
-	.overview {
-		padding: 1.2rem;
-		border: 1px solid var(--line);
-		border-radius: 1.2rem;
-		background: var(--paper-soft);
 	}
 	header {
 		display: flex;
@@ -301,55 +321,54 @@
 		align-items: center;
 		gap: 0.75rem;
 	}
-	header small,
-	header span {
-		color: var(--ink-soft);
-		font-size: 0.8rem;
-	}
+
 	h1 {
-		margin: 0.2rem 0;
-		font-size: 2.6rem;
+		display: grid;
+		gap: var(--spacing-2);
+		margin: 0;
+		color: var(--ink-soft);
+		font-size: var(--text-base);
+	}
+
+	h1 strong {
+		color: var(--brown);
+		font-size: var(--text-4xl);
+		font-variant-numeric: tabular-nums;
+		line-height: 1;
 	}
 	.counts {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 0.5rem;
 		margin: 1rem 0 1.2rem;
-		text-align: center;
-	}
-	.counts > div {
-		display: grid;
-		gap: 0.2rem;
 	}
 	.counts strong {
 		font-size: 1.4rem;
-	}
-	.counts small {
-		font-size: 0.75rem;
-		color: var(--ink-soft);
+		color: var(--brown);
+		font-variant-numeric: tabular-nums;
 	}
 	.explore {
-		display: block;
 		width: 100%;
-		text-align: center;
-		text-decoration: none;
 		padding: 0.75rem;
+		font-size: var(--text-lg);
 	}
 	.total {
 		display: block;
 		text-align: center;
 		margin-top: 0.65rem;
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 		color: var(--ink-soft);
 	}
 	.account {
 		margin-right: auto;
 		overflow-wrap: anywhere;
 		color: var(--ink-soft);
-		font-size: 0.75rem;
+		font-size: var(--text-xs);
 	}
 	footer {
 		margin-top: 1.4rem;
+		padding-top: var(--spacing-4);
+		border-top: 1px dashed var(--line);
 		align-items: center;
 		display: flex;
 		flex-wrap: wrap;
@@ -360,7 +379,6 @@
 	footer :global(svg) {
 		width: 1.1em;
 		height: 1.1em;
-		vertical-align: -0.18em;
 	}
 
 	.install-help {
@@ -369,7 +387,7 @@
 		margin-top: var(--spacing-5);
 		padding-block: var(--spacing-4);
 		padding-inline: var(--spacing-5);
-		background: var(--yellow);
+		background: var(--paper);
 	}
 
 	.install-help :is(h2, ol) {
@@ -385,14 +403,13 @@
 	.app-version {
 		display: block;
 		margin-top: var(--spacing-5);
-		color: var(--line);
+		color: var(--ink-soft);
 		text-align: right;
 	}
 
 	@media (max-width: 48rem) {
 		.dashboard {
-			grid-template-columns: 1fr;
-			gap: 0.9rem;
+			grid-template-columns: minmax(0, 1fr);
 		}
 	}
 </style>

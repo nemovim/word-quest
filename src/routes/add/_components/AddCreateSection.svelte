@@ -35,7 +35,7 @@
 <form
 	method="POST"
 	action="?/create"
-	class="add-card"
+	class="game-card add-card"
 	aria-busy={isGenerating}
 	use:enhance={generateExamples}
 >
@@ -85,7 +85,7 @@
 	<p class="add-hint">같은 뜻의 단어가 이미 있다면 중복으로 만들지 않고 기존 단어를 사용해요.</p>
 
 	{#if error}
-		<aside class="post-it add-error" role="alert">{error}</aside>
+		<aside class="add-error" role="alert">{error}</aside>
 	{/if}
 
 	<div class="create-actions">

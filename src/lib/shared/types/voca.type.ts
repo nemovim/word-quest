@@ -53,6 +53,7 @@ export type VocaCreate = {
 	/** WordNet synonym lemmas and their irregular forms (lowercase); see scripts/extract-synonyms.ts */
 	synonymTexts?: string[];
 	synonymsUpdatedAt?: Date | null;
+	hasExamples?: boolean;
 };
 
 export type VocaEntity = VocaCreate & {

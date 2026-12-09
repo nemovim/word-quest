@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+
 import { STARTING_USER_LEVEL } from '$lib/shared/types/general.type';
 
 const userLevelHistorySchema = new mongoose.Schema(

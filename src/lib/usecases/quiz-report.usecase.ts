@@ -34,7 +34,7 @@ import {
 	buildQuizReportVocaSnapshot,
 	createQuizReportProposal as createAiProposal,
 	normalizeQuizReportExampleDraft
-} from '$lib/service/quiz-report-ai.service';
+} from '$lib/services/quiz-report-ai.service';
 import {
 	QUIZ_REPORT_APPLY_SECTIONS,
 	QUIZ_REPORT_ISSUES,

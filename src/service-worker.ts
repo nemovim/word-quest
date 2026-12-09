@@ -22,8 +22,7 @@ worker.addEventListener('activate', (event) => {
 					keys
 						.filter(
 							(key) =>
-								(key.startsWith('word-quest-') || key.startsWith('wordnote-')) &&
-								key !== cacheName
+								(key.startsWith('word-quest-') || key.startsWith('wordnote-')) && key !== cacheName
 						)
 						.map((key) => caches.delete(key))
 				)
