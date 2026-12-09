@@ -392,84 +392,355 @@
 </dialog>
 
 <style>
+	.dungeon-hud {
+		display: grid;
+		gap: var(--spacing-3);
+		padding: var(--spacing-3);
+	}
+
+	small {
+		color: var(--text-soft);
+		font-size: var(--text-xs);
+	}
+
 	.status-header {
 		display: flex;
 		align-items: flex-start;
-		gap: 0.5rem;
+		gap: var(--spacing-2);
 	}
+
 	.status-summary {
+		display: grid;
 		flex: 1;
+		gap: var(--spacing-2);
 		min-width: 0;
 	}
+
 	.resource-strip {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 0.35rem;
-		margin-bottom: 0.5rem;
+		gap: var(--spacing-1);
 	}
+
 	.resource {
-		padding: 0.2rem 0.55rem;
 		min-width: 0;
+		color: var(--text);
 	}
-	.resource-icon {
-		font-size: 1rem;
-	}
+
 	.resource b {
 		overflow-wrap: anywhere;
 	}
-	@media (max-width: 400px) {
-		.resource {
-			gap: 0.2rem;
-			padding: 0.16rem 0.45rem;
-		}
-		.resource-icon {
-			font-size: 0.85rem;
-		}
-	}
+
 	.explorer {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		padding-bottom: 0.45rem;
-		margin-bottom: 0.55rem;
-		border-bottom: 1px dashed var(--line);
-		font-size: var(--text-xs);
-		color: var(--ink-soft);
 	}
+
 	.vitality {
 		align-items: baseline;
-		gap: 0.25rem;
-		padding: 0.14rem 0.55rem;
+		gap: var(--spacing-1);
+		background: var(--danger-soft);
+		color: var(--text);
 	}
+
 	.vitality b {
-		font-size: 1rem;
-		color: var(--ink);
+		font-size: var(--text-base);
 	}
+
 	.heart,
-	.danger .vitality b {
-		color: var(--red);
+	.danger .vitality b,
+	.taken {
+		color: var(--danger);
 	}
-	.vitality small {
-		font-size: var(--text-xs);
+
+	.taken,
+	.restored {
+		margin-left: var(--spacing-1);
+		font-size: var(--text-sm);
 	}
-	.vitality .taken,
-	.vitality .restored {
-		font-size: 0.85rem;
-		margin-left: 0.3rem;
-	}
-	.vitality .taken {
-		color: var(--red);
+
+	.taken {
 		display: inline-block;
-		margin-right: 0.5rem;
 		animation: taken 0.65s ease-out;
 	}
-	.vitality .restored {
-		color: var(--green-strong);
+
+	.restored {
+		color: var(--success);
 	}
 
 	.hurt {
 		animation: hurt 0.45s ease-out;
 	}
+
+	.feedback {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: var(--spacing-1);
+		padding: var(--spacing-2);
+	}
+
+	.feedback:empty {
+		display: none;
+	}
+
+	.battle-tools {
+		display: flow-root;
+		font-size: var(--text-xs);
+		color: var(--text-soft);
+	}
+
+	.sound {
+		float: inline-end;
+		min-height: 28px;
+	}
+
+	.sound[aria-pressed='true'] {
+		background: var(--primary-soft);
+	}
+
+	.combat-stats {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: var(--spacing-1);
+		margin-block: var(--spacing-2);
+	}
+
+	.combat-stats b {
+		font-size: var(--text-sm);
+		color: var(--primary);
+	}
+
+	.combat-notes {
+		display: grid;
+		gap: var(--spacing-1);
+		margin: 0;
+		padding-left: var(--spacing-4);
+	}
+
+	/* Chest opening takes over the whole screen. */
+	.chest-dialog {
+		position: fixed;
+		inset: 0;
+		width: 100%;
+		max-width: none;
+		height: 100%;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		overflow: auto;
+		background: radial-gradient(ellipse at 50% 40%, var(--surface), var(--gold-soft) 75%);
+	}
+
+	.chest-dialog::backdrop {
+		background: oklch(0.25 0.06 var(--hue) / 60%);
+		backdrop-filter: blur(8px);
+	}
+
+	.chest-dialog.rare {
+		background: radial-gradient(ellipse at 50% 40%, var(--gold-soft), var(--gold) 90%);
+	}
+
+	.reveal-background {
+		position: fixed;
+		inset: 0;
+		border: 0;
+		padding: 0;
+		background: transparent;
+	}
+
+	.tap-reveal .treasure {
+		z-index: 1;
+		pointer-events: none;
+	}
+
+	.tap-reveal .treasure button {
+		pointer-events: auto;
+	}
+
+	.treasure {
+		position: relative;
+		display: grid;
+		align-content: center;
+		justify-items: center;
+		gap: var(--spacing-6);
+		min-height: 100%;
+		padding: max(2rem, env(safe-area-inset-top)) var(--spacing-4)
+			max(2rem, env(safe-area-inset-bottom));
+		overflow: hidden;
+		isolation: isolate;
+	}
+
+	.treasure-title {
+		z-index: 1;
+		font-size: clamp(1.25rem, 4vw, 2rem);
+		text-align: center;
+	}
+
+	.mystery {
+		color: var(--gold-strong);
+		font-size: var(--text-2xl);
+	}
+
+	.chest {
+		position: relative;
+		width: 100px;
+		height: 90px;
+		margin: 40px 0 48px;
+		border: 0;
+		background: transparent;
+		scale: 1.8;
+		filter: drop-shadow(0 8px 5px #71512330);
+		transition: transform 0.2s;
+	}
+
+	.chest:enabled:hover {
+		transform: translateY(-4px) rotate(-3deg);
+	}
+
+	.chest:focus-visible {
+		border-radius: 10px;
+		outline-offset: 5px;
+	}
+
+	.box {
+		position: absolute;
+		bottom: 5px;
+		left: 8px;
+		width: 84px;
+		height: 47px;
+		border: 5px solid #e6b957;
+		border-radius: 4px 4px 10px 10px;
+		background: repeating-linear-gradient(0deg, #8d522f 0 13px, #734326 13px 16px);
+	}
+
+	.lid {
+		position: absolute;
+		z-index: 2;
+		top: 15px;
+		left: 8px;
+		width: 84px;
+		height: 28px;
+		border: 5px solid #efc86c;
+		border-radius: 16px 16px 3px 3px;
+		background: #aa6d39;
+		transform-origin: 50% 100%;
+	}
+
+	.lock {
+		position: absolute;
+		z-index: 3;
+		top: 38px;
+		left: 40px;
+		width: 14px;
+		height: 19px;
+		border: 3px solid #c89033;
+		border-radius: 4px;
+		background: #ffdb75;
+	}
+
+	.charging .chest {
+		animation:
+			rattle 0.2s 1s infinite alternate,
+			levitate 1.75s ease-in-out both;
+	}
+
+	.charging .lock {
+		box-shadow: 0 0 20px #fff6aa;
+	}
+
+	.revealed .chest {
+		animation: chest-impact 0.6s both;
+	}
+
+	.revealed .lid {
+		animation: lid-open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+	}
+
+	.revealed .lock {
+		opacity: 0;
+	}
+
+	.rays {
+		position: absolute;
+		z-index: -1;
+		top: 40%;
+		left: 50%;
+		width: min(110vw, 800px);
+		height: min(110vw, 800px);
+		border-radius: 50%;
+		background: repeating-conic-gradient(#eac47880 0deg 10deg, transparent 10deg 30deg);
+		opacity: 0;
+		translate: -50% -50%;
+		pointer-events: none;
+	}
+
+	.charging .rays {
+		opacity: 0.5;
+		animation: light-gather 1.75s ease-in both;
+	}
+
+	.revealed .rays {
+		opacity: 1;
+		animation: shine 14s linear infinite;
+	}
+
+	.loot,
+	.collected {
+		z-index: 1;
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		gap: clamp(0.5rem, 3vw, 1.3rem);
+	}
+
+	.loot > span {
+		display: grid;
+		justify-items: center;
+		min-width: clamp(78px, 20vw, 120px);
+		padding: var(--spacing-4) var(--spacing-3);
+		border: var(--border);
+		border-radius: var(--radius-lg);
+		background: var(--surface);
+		box-shadow: var(--surface-shadow);
+		font-size: 2rem;
+		animation: loot-pop 0.65s backwards;
+	}
+
+	.loot b {
+		font-size: 1.6rem;
+	}
+
+	.loot .gem {
+		border-color: var(--gold);
+		box-shadow: 0 0 18px var(--gold);
+	}
+
+	.burst {
+		position: absolute;
+		top: 37%;
+		left: 50%;
+		pointer-events: none;
+	}
+
+	.burst i {
+		position: absolute;
+		width: 9px;
+		height: 14px;
+		border-radius: 2px;
+		background: var(--gold);
+		animation: burst 1.2s var(--delay) both;
+	}
+
+	.collect {
+		z-index: 1;
+		padding-inline: var(--spacing-6);
+		border-radius: var(--radius-pill);
+	}
+
 	@keyframes hurt {
 		25%,
 		65% {
@@ -480,181 +751,14 @@
 			transform: translateX(5px);
 		}
 	}
+
 	@keyframes taken {
 		from {
 			transform: scale(1.7);
 		}
-		to {
-			transform: scale(1);
-		}
 	}
 
-	.battle-tools {
-		display: flow-root;
-		margin-top: var(--spacing-3);
-		font-size: var(--text-xs);
-	}
-	.battle-tools details {
-		color: var(--ink-soft);
-	}
-	.battle-tools summary {
-		padding: 0.22rem 0.65rem;
-	}
-	.combat-stats {
-		display: grid;
-		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.4rem;
-		margin: 0.55rem 0 0.45rem;
-	}
-	.combat-stats .stat-tile {
-		gap: 0.1rem;
-		padding: 0.35rem 0.5rem;
-		border-radius: var(--radius-sm);
-	}
-	.combat-stats small {
-		font-size: 0.68rem;
-		color: var(--ink-soft);
-	}
-	.combat-stats b {
-		font-size: 0.85rem;
-		color: var(--brown);
-		font-variant-numeric: tabular-nums;
-	}
-	.combat-notes {
-		margin: 0;
-		padding-left: 1.1rem;
-		display: grid;
-		gap: 0.2rem;
-		line-height: 1.45;
-	}
-	.stash-corner {
-		flex-shrink: 0;
-	}
-	.feedback:empty {
-		display: none;
-	}
-	.feedback {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		justify-content: center;
-		gap: 0.35rem;
-		margin-top: 0.6rem;
-		padding: 0.45rem 0.65rem;
-		font-size: var(--text-xs);
-	}
-
-	.chest-dialog {
-		position: fixed;
-		inset: 0;
-		margin: 0;
-		padding: 0;
-		width: 100%;
-		height: 100%;
-		max-width: none;
-		max-height: none;
-		border: 0;
-		overflow: auto;
-		color: var(--ink);
-		background: radial-gradient(ellipse at 50% 40%, #fff7dc, #ecd2ac 75%);
-	}
-	.chest-dialog::backdrop {
-		background: #68472499;
-		backdrop-filter: blur(8px);
-	}
-	.chest-dialog .treasure {
-		min-height: 100%;
-		margin: 0;
-		border-radius: 0;
-		padding: max(2rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
-		align-content: center;
-		gap: 1.4rem;
-		background: transparent;
-		overflow: hidden;
-	}
-	.reveal-background {
-		position: fixed;
-		inset: 0;
-		border: 0;
-		padding: 0;
-		background: transparent;
-	}
-	.chest-dialog.tap-reveal .treasure {
-		z-index: 1;
-		pointer-events: none;
-	}
-	.chest-dialog.tap-reveal .treasure button {
-		pointer-events: auto;
-	}
-	.chest-dialog .chest {
-		scale: 1.8;
-		margin: 40px 0 48px;
-	}
-	.chest-dialog .charging .chest {
-		animation:
-			grand-rattle 0.2s 1s infinite alternate,
-			levitate 1.75s ease-in-out both;
-	}
-	.chest-dialog .revealed .chest {
-		animation: chest-impact 0.6s both;
-	}
-	.chest-dialog .rays {
-		width: min(110vw, 800px);
-		height: min(110vw, 800px);
-		top: 40%;
-		left: 50%;
-		translate: -50% -50%;
-		background: repeating-conic-gradient(#eac47880 0deg 10deg, transparent 10deg 30deg);
-	}
-	.chest-dialog .charging .rays {
-		opacity: 0.5;
-		animation: light-gather 1.75s ease-in both;
-	}
-	.chest-dialog .revealed .rays {
-		animation: shine 14s linear infinite;
-	}
-	.chest-dialog .treasure-title {
-		font-size: clamp(1.25rem, 4vw, 2rem);
-		text-align: center;
-	}
-	.chest-dialog .loot {
-		gap: clamp(0.5rem, 3vw, 1.3rem);
-	}
-	.chest-dialog .loot > span {
-		min-width: clamp(78px, 20vw, 120px);
-		padding: 1rem 0.7rem;
-		font-size: 2rem;
-		box-shadow:
-			0 5px 0 #c8a47040,
-			0 10px 25px #b68b3820;
-		animation-duration: 0.65s;
-	}
-	.chest-dialog .loot > span:nth-child(2) {
-		animation-delay: 0.3s;
-	}
-	.chest-dialog .loot > span:nth-child(3) {
-		animation-delay: 0.65s;
-	}
-	.chest-dialog .loot b {
-		font-size: 1.6rem;
-	}
-	.chest-dialog .burst {
-		top: 37%;
-	}
-	.chest-dialog .burst i {
-		width: 9px;
-		height: 14px;
-		animation-name: grand-burst;
-		animation-duration: 1.2s;
-	}
-	.chest-dialog .collect {
-		padding: 0.8rem 1.5rem;
-		border: var(--border);
-		border-radius: 2rem;
-		font-size: var(--text-base);
-		animation: none;
-	}
-	@keyframes grand-rattle {
+	@keyframes rattle {
 		from {
 			rotate: -5deg;
 		}
@@ -662,6 +766,7 @@
 			rotate: 5deg;
 		}
 	}
+
 	@keyframes levitate {
 		from {
 			transform: translateY(25px);
@@ -676,6 +781,7 @@
 			filter: drop-shadow(0 0 18px #e0a83b);
 		}
 	}
+
 	@keyframes light-gather {
 		from {
 			transform: scale(1.4) rotate(-15deg);
@@ -686,6 +792,7 @@
 			opacity: 0.65;
 		}
 	}
+
 	@keyframes chest-impact {
 		0% {
 			transform: translateY(-10px);
@@ -694,11 +801,31 @@
 			transform: scale(1.15);
 			filter: drop-shadow(0 0 25px #eac36c);
 		}
+	}
+
+	@keyframes lid-open {
 		to {
-			transform: none;
+			transform: translateY(-24px) rotate(-18deg);
 		}
 	}
-	@keyframes grand-burst {
+
+	@keyframes shine {
+		to {
+			transform: rotate(360deg);
+		}
+	}
+
+	@keyframes loot-pop {
+		from {
+			opacity: 0;
+			transform: translateY(-30px) scale(0.3);
+		}
+		70% {
+			transform: translateY(4px) scale(1.12);
+		}
+	}
+
+	@keyframes burst {
 		from {
 			opacity: 1;
 			transform: rotate(var(--angle)) translateY(-40px);
@@ -709,223 +836,6 @@
 		}
 	}
 
-	.dungeon-hud {
-		padding: var(--spacing-3);
-	}
-
-	.sound {
-		float: inline-end;
-		min-height: 28px;
-	}
-
-	.sound[aria-pressed='true'] {
-		background: var(--brown-soft);
-	}
-
-	small {
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
-	}
-
-	.treasure {
-		overflow: hidden;
-		position: relative;
-		display: grid;
-		justify-items: center;
-		gap: 0.65rem;
-		margin-top: 1rem;
-		padding: 1.3rem 0.5rem;
-		border-radius: var(--radius-md);
-		background: radial-gradient(ellipse at 50% 35%, #fff1ce, var(--paper-deep) 75%);
-		isolation: isolate;
-	}
-	.chest {
-		position: relative;
-		width: 100px;
-		height: 90px;
-		border: 0;
-		background: transparent;
-		filter: drop-shadow(0 8px 5px #71512330);
-		transition: transform 0.2s;
-	}
-	.chest:enabled:hover {
-		transform: translateY(-4px) rotate(-3deg);
-	}
-	.chest:focus-visible {
-		outline: 3px solid #6b4c24;
-		outline-offset: 5px;
-		border-radius: 10px;
-	}
-	.box {
-		position: absolute;
-		left: 8px;
-		bottom: 5px;
-		width: 84px;
-		height: 47px;
-		border: 5px solid #e6b957;
-		border-radius: 4px 4px 10px 10px;
-		background: repeating-linear-gradient(0deg, #8d522f 0 13px, #734326 13px 16px);
-	}
-	.lid {
-		position: absolute;
-		z-index: 2;
-		left: 8px;
-		top: 15px;
-		width: 84px;
-		height: 28px;
-		border: 5px solid #efc86c;
-		border-radius: 16px 16px 3px 3px;
-		background: #aa6d39;
-		transform-origin: 50% 100%;
-	}
-	.lock {
-		position: absolute;
-		z-index: 3;
-		width: 14px;
-		height: 19px;
-		background: #ffdb75;
-		border: 3px solid #c89033;
-		border-radius: 4px;
-		top: 38px;
-		left: 40px;
-	}
-	.charging .chest {
-		animation:
-			rattle 0.16s infinite alternate,
-			charge 1s ease-in forwards;
-	}
-	.charging .lock {
-		box-shadow: 0 0 20px #fff6aa;
-	}
-	.revealed .lid {
-		animation: lid-open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-	}
-	.revealed .lock {
-		opacity: 0;
-	}
-	.rays {
-		position: absolute;
-		pointer-events: none;
-		z-index: -1;
-		width: 230px;
-		height: 230px;
-		top: -40px;
-		border-radius: 50%;
-		background: repeating-conic-gradient(#ffdb7770 0deg 12deg, transparent 12deg 30deg);
-		opacity: 0;
-	}
-	.revealed .rays {
-		opacity: 1;
-		animation: shine 8s linear infinite;
-	}
-	.rare .treasure {
-		background: radial-gradient(ellipse at 50% 35%, #ffe9af, var(--paper-deep));
-	}
-	.rare .rays {
-		background: repeating-conic-gradient(#dfb45d75 0deg 12deg, transparent 12deg 30deg);
-	}
-	.treasure-title {
-		font-size: 0.95rem;
-		z-index: 1;
-	}
-	.loot {
-		display: flex;
-		justify-content: center;
-		flex-wrap: wrap;
-		gap: 1rem;
-		z-index: 1;
-	}
-	.loot > span {
-		display: grid;
-		justify-items: center;
-		min-width: 62px;
-		padding: 0.7rem;
-		background: var(--paper);
-		border: var(--border);
-		border-radius: 0.7rem;
-		font-size: 1.5rem;
-		animation: loot-pop 0.55s backwards;
-	}
-	.loot > span:nth-child(2) {
-		animation-delay: 0.15s;
-	}
-	.loot > span:nth-child(3) {
-		animation-delay: 0.4s;
-	}
-	.loot b {
-		font-size: 1.15rem;
-	}
-	.loot .gem {
-		border-color: #b78b40;
-		box-shadow: 0 0 18px #dcad5470;
-	}
-	.burst {
-		pointer-events: none;
-		position: absolute;
-		top: 65px;
-		left: 50%;
-	}
-	.burst i {
-		position: absolute;
-		width: 7px;
-		height: 11px;
-		border-radius: 2px;
-		background: #e9b23b;
-		animation: particle 0.8s var(--delay) both;
-	}
-	.collect {
-		margin-top: 0.4rem;
-		font-size: 0.85rem;
-		z-index: 1;
-	}
-
-	@keyframes rattle {
-		from {
-			rotate: -4deg;
-		}
-		to {
-			rotate: 4deg;
-		}
-	}
-	@keyframes charge {
-		to {
-			scale: 1.12;
-			filter: drop-shadow(0 0 15px #eab94c);
-		}
-	}
-	@keyframes lid-open {
-		to {
-			transform: translateY(-24px) rotate(-18deg);
-		}
-	}
-	@keyframes shine {
-		to {
-			transform: rotate(360deg);
-		}
-	}
-	@keyframes loot-pop {
-		from {
-			opacity: 0;
-			transform: translateY(-30px) scale(0.3);
-		}
-		70% {
-			transform: translateY(4px) scale(1.12);
-		}
-		to {
-			opacity: 1;
-			transform: none;
-		}
-	}
-	@keyframes particle {
-		from {
-			opacity: 1;
-			transform: rotate(var(--angle)) translateY(0);
-		}
-		to {
-			opacity: 0;
-			transform: rotate(var(--angle)) translateY(120px) rotate(100deg);
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,
@@ -933,9 +843,11 @@
 			animation: none !important;
 			transition: none !important;
 		}
+
 		.burst {
 			display: none;
 		}
+
 		.revealed .lid {
 			transform: translateY(-24px) rotate(-18deg);
 		}

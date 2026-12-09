@@ -655,8 +655,6 @@
 		align-items: end;
 		margin-bottom: var(--spacing-6);
 	}
-	.page-heading :is(h1, p),
-	.report-card :is(h2, p),
 	blockquote,
 	dl,
 	dd {
@@ -665,12 +663,12 @@
 	.page-heading > div > p:last-child,
 	time,
 	footer {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.eyebrow {
 		font-size: var(--text-sm);
-		font-weight: 800;
-		color: var(--red);
+		font-weight: var(--weight-bold);
+		color: var(--danger);
 		letter-spacing: 0.08em;
 	}
 	.report-count {
@@ -678,7 +676,7 @@
 		align-items: baseline;
 		gap: var(--spacing-1);
 		font-size: var(--text-4xl);
-		color: var(--brown);
+		color: var(--primary);
 	}
 	.report-count span,
 	time,
@@ -690,16 +688,16 @@
 		padding: var(--spacing-4);
 		border: var(--border);
 		border-radius: var(--radius-md);
-		background: var(--paper-soft);
+		background: var(--surface-soft);
 	}
 	.notice.success {
-		color: var(--green-strong);
-		background: var(--green);
+		color: var(--success);
+		background: var(--success-soft);
 	}
 	.notice.error,
 	.missing {
-		color: var(--red);
-		background: var(--red-soft);
+		color: var(--danger);
+		background: var(--danger-soft);
 	}
 	.processing {
 		display: flex;
@@ -708,20 +706,20 @@
 		padding: var(--spacing-4);
 		border: var(--border);
 		border-radius: var(--radius-md);
-		color: var(--brown);
-		background: var(--yellow);
+		color: var(--primary);
+		background: var(--gold-soft);
 	}
 	.processing > div {
 		display: grid;
 		gap: var(--spacing-1);
 	}
 	.processing small {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.spinner {
 		--spinner-size: 1.5rem;
 		--spinner-border: 0.2rem;
-		--spinner-track: color-mix(in srgb, var(--brown) 25%, transparent);
+		--spinner-track: color-mix(in srgb, var(--primary) 25%, transparent);
 	}
 	.empty-state {
 		border-radius: var(--radius-lg);
@@ -749,9 +747,9 @@
 	blockquote {
 		padding: var(--spacing-3) var(--spacing-4);
 		border: var(--border);
-		border-left: 0.2rem solid var(--line-red);
+		border-left: 0.2rem solid var(--danger);
 		border-radius: var(--radius-md);
-		background: var(--paper);
+		background: var(--surface);
 		font-style: normal;
 	}
 	.comparison-toolbar {
@@ -761,9 +759,9 @@
 	.snapshot-toggle {
 		padding: 0;
 		border: 0;
-		color: var(--brown);
+		color: var(--primary);
 		background: transparent;
-		font-weight: 800;
+		font-weight: var(--weight-bold);
 		text-decoration: underline;
 		text-underline-offset: 0.2em;
 	}
@@ -782,7 +780,7 @@
 		padding: var(--spacing-4);
 		border: var(--border);
 		border-radius: var(--radius-md);
-		background: var(--paper);
+		background: var(--surface);
 	}
 	.comparison h2 {
 		font-size: var(--text-lg);
@@ -798,13 +796,13 @@
 		padding: var(--spacing-1);
 	}
 	dt {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.changed {
 		padding: var(--spacing-2);
 		border-radius: var(--radius-sm);
-		color: var(--green-strong);
-		background: var(--green);
+		color: var(--success);
+		background: var(--success-soft);
 	}
 	.proposal-summary {
 		display: grid;
@@ -813,7 +811,7 @@
 		border-top: 0.1rem solid var(--line);
 	}
 	.proposal-summary small {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.resolution-panel,
 	.pre-review-panel,
@@ -824,7 +822,7 @@
 	.resolution-panel,
 	.pre-review-panel {
 		padding: var(--spacing-4);
-		background: var(--paper);
+		background: var(--surface);
 		border: var(--border);
 		border-radius: var(--radius-md);
 	}
@@ -843,7 +841,7 @@
 		gap: var(--spacing-3);
 	}
 	.resolution-panel > header small {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.resolution-form label {
 		display: grid;
@@ -855,18 +853,18 @@
 		padding: var(--spacing-2);
 		border: var(--border);
 		border-radius: var(--radius-sm);
-		background: var(--paper-soft);
+		background: var(--surface-soft);
 	}
 	.advanced-actions,
 	.manual-actions {
-		background: var(--paper);
+		background: var(--surface);
 		border: var(--border);
 		border-radius: var(--radius-md);
 	}
 	.advanced-actions > summary,
 	.manual-actions > summary {
 		padding: var(--spacing-4);
-		font-weight: 800;
+		font-weight: var(--weight-bold);
 	}
 	.advanced-actions[open] > summary,
 	.manual-actions[open] > summary {
@@ -880,7 +878,7 @@
 	}
 	.draft-editor {
 		padding: var(--spacing-4);
-		background: var(--paper);
+		background: var(--surface);
 		border: var(--border);
 		border-radius: var(--radius-md);
 	}
@@ -923,7 +921,7 @@
 		padding: var(--spacing-2);
 		border: var(--border);
 		border-radius: var(--radius-sm);
-		background: var(--paper-soft);
+		background: var(--surface-soft);
 	}
 	.draft-editor textarea {
 		min-height: 5rem;
@@ -945,7 +943,7 @@
 		padding: var(--spacing-2);
 		border: var(--border);
 		border-radius: var(--radius-sm);
-		background: var(--paper);
+		background: var(--surface);
 	}
 	.ai-message textarea {
 		min-height: 4.5rem;

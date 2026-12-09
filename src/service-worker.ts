@@ -5,7 +5,8 @@ import { build, files, version } from '$service-worker';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const cacheName = `word-quest-${version}`;
-const assets = [...build, ...files];
+// Font subsets are fetched on demand by unicode-range, so precaching all ~3MB would be wasted.
+const assets = [...build, ...files.filter((file) => !file.includes('/woff2-dynamic-subset/'))];
 const assetPaths = new Set(assets);
 const offlinePage = '/offline.html';
 

@@ -77,11 +77,7 @@
 	</header>
 {/if}
 
-<main
-	class:study={page.url.pathname === '/quiz'}
-	class={!isSignIn ? 'game-card workspace' : undefined}
-	data-auth={isSignIn || undefined}
->
+<main class:study={page.url.pathname === '/quiz'} data-auth={isSignIn || undefined}>
 	{@render children()}
 </main>
 
@@ -97,64 +93,38 @@
 		align-items: center;
 		flex-wrap: wrap;
 		justify-content: space-between;
-		gap: var(--spacing-4);
-		padding-block: var(--spacing-5) var(--spacing-3);
-	}
-
-	header > a {
-		border: var(--border);
-		border-radius: var(--radius-md);
-		padding: var(--spacing-2) var(--spacing-4);
-		color: var(--brown);
-		background: var(--paper);
-		line-height: 1;
-		box-shadow: var(--surface-shadow);
-		transition:
-			transform 0.15s,
-			box-shadow 0.15s;
-	}
-
-	header > a:hover {
-		transform: translateY(-1px);
-		box-shadow: 0 4px 0 var(--paper-deep);
-	}
-
-	a {
-		text-decoration: none;
+		gap: var(--spacing-3);
+		padding-block: var(--spacing-4);
 	}
 
 	nav {
 		display: flex;
 		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.25rem;
-		padding: 0.25rem;
-		border: var(--border);
-		border-radius: var(--radius-lg);
-		background: var(--paper-deep);
+		gap: var(--spacing-1);
+		padding: var(--spacing-1);
+		border-radius: var(--radius-pill);
+		background: var(--surface);
+		box-shadow: var(--surface-shadow);
 	}
 
 	nav a {
-		padding: 0.45rem 0.9rem;
-		border-radius: calc(var(--radius-lg) - 0.25rem);
+		padding: 0.45rem 1rem;
+		border-radius: var(--radius-pill);
 		font-size: var(--text-sm);
-		font-weight: 700;
-		color: var(--ink-soft);
-		background: transparent;
+		font-weight: var(--weight-bold);
+		color: var(--text-soft);
 		transition:
 			background-color 0.15s,
 			color 0.15s;
 	}
 
 	nav a:hover {
-		color: var(--brown);
-		background: color-mix(in oklch, var(--paper) 55%, transparent);
+		color: var(--primary);
 	}
 
 	nav a[aria-current='page'] {
-		color: var(--brown);
-		background: var(--paper);
-		box-shadow: 0 2px 0 var(--line);
+		color: var(--surface);
+		background: var(--primary);
 	}
 
 	main {
@@ -162,13 +132,7 @@
 	}
 
 	main.study {
-		max-width: 52rem;
-		padding: clamp(var(--spacing-3), 2vw, var(--spacing-6));
-	}
-
-	.workspace {
-		padding: clamp(var(--spacing-3), 3.5vw, var(--spacing-8));
-		background: var(--paper);
+		max-width: 46rem;
 	}
 
 	main[data-auth='true'] {
@@ -181,13 +145,12 @@
 		top: var(--spacing-3);
 		left: 50%;
 		overflow: hidden;
-		border: var(--border);
 		border-radius: var(--radius-pill);
 		padding: var(--spacing-2) var(--spacing-4);
 		font-size: var(--text-sm);
-		font-weight: 700;
-		color: var(--brown);
-		background: var(--paper);
+		font-weight: var(--weight-bold);
+		color: var(--primary);
+		background: var(--surface);
 		box-shadow: var(--surface-shadow);
 		transform: translateX(-50%);
 	}
@@ -197,8 +160,8 @@
 		bottom: 0;
 		left: 0;
 		width: 45%;
-		height: 0.15rem;
-		background: var(--brown);
+		height: 0.2rem;
+		background: var(--primary);
 		content: '';
 		animation: loading 0.9s ease-in-out infinite;
 	}
@@ -213,11 +176,6 @@
 	}
 
 	@media (max-width: 42rem) {
-		header {
-			gap: var(--spacing-2);
-			padding-block: var(--spacing-3);
-		}
-
 		nav {
 			flex: 1 1 auto;
 		}

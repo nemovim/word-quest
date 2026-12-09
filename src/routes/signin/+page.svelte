@@ -97,29 +97,28 @@
 		height: 2.4rem;
 		border: var(--border);
 		border-radius: var(--radius-md);
-		background: var(--paper);
-		color: var(--brown);
+		background: var(--surface);
+		color: var(--primary);
 		box-shadow: var(--surface-shadow);
 	}
 	.entry {
 		display: grid;
 		grid-template-columns: 1.1fr 1fr;
 		overflow: hidden;
-		background: var(--paper);
+		background: var(--surface);
 	}
 	.invitation {
 		align-self: center;
 		padding: 3rem 0 3rem 2.5rem;
 	}
 	h1 {
-		margin: 0;
 		font-size: clamp(2rem, 3.5vw, 2.8rem);
 		line-height: 1.3;
 		letter-spacing: -0.055em;
 	}
 	.intro {
 		margin: var(--spacing-3) 0 var(--spacing-6);
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		font-size: 0.9rem;
 		line-height: 1.6;
 	}
@@ -142,7 +141,7 @@
 		inset-inline: 0;
 		margin: var(--spacing-2) 0 0;
 		font-size: var(--text-xs);
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		text-align: center;
 	}
 	[data-busy='true'] {
@@ -155,9 +154,9 @@
 		overflow: hidden;
 		background: radial-gradient(
 			ellipse at 55% 48%,
-			#f0dfb9 0,
-			var(--paper-soft) 62%,
-			var(--paper) 100%
+			var(--primary-soft) 0,
+			var(--surface-soft) 62%,
+			var(--surface) 100%
 		);
 	}
 	.arch {
@@ -167,13 +166,13 @@
 		top: 3rem;
 		left: 50%;
 		transform: translateX(-50%);
-		border: 1.2rem solid #d1bb98;
+		border: 1.2rem solid var(--surface-deep);
 		border-bottom: 0;
 		border-radius: 7rem 7rem 0 0;
-		background: #665545;
+		background: oklch(0.36 0.07 var(--brand-hue));
 		box-shadow:
-			0 0 0 1px #b29b79,
-			inset 0 0 2rem #42392f;
+			0 0 0 2px var(--line),
+			inset 0 0 2rem oklch(0.2 0.05 var(--brand-hue));
 	}
 	.arch::before,
 	.arch::after {
@@ -182,8 +181,8 @@
 		top: 7rem;
 		width: 1.65rem;
 		height: 0.7rem;
-		border: 1px solid #b29b79;
-		background: #dac9ad;
+		border: 2px solid var(--line);
+		background: var(--surface-deep);
 	}
 	.arch::before {
 		left: -1.4rem;
@@ -194,11 +193,15 @@
 	.arch-inner {
 		position: absolute;
 		inset: 0;
-		background: radial-gradient(ellipse at 50% 100%, #beaa77 0, transparent 65%);
+		background: radial-gradient(
+			ellipse at 50% 100%,
+			color-mix(in oklch, var(--primary) 70%, transparent) 0,
+			transparent 65%
+		);
 	}
 	.star {
 		position: absolute;
-		color: #ecd29b;
+		color: var(--gold);
 	}
 	.star-one {
 		top: 4.5rem;
@@ -214,12 +217,12 @@
 		position: absolute;
 		width: 19rem;
 		height: 4rem;
-		background: #cfbc99;
+		background: var(--primary);
 		border-radius: 50%;
 		top: 17.2rem;
 		left: 50%;
 		transform: translateX(-50%);
-		opacity: 0.3;
+		opacity: 0.15;
 	}
 	.monster {
 		position: absolute;
@@ -245,7 +248,7 @@
 	}
 	.word-card span {
 		font-size: 0.65rem;
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.treasure {
 		position: absolute;

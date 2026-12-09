@@ -361,8 +361,7 @@
 				<span>성공 확률 <b>{chance}%</b></span><span class="game-pill soft">{gainRange}</span>
 			</div>
 			<div class="game-bar" aria-hidden="true">
-				<span class="game-bar-fill" style={`width:${chance}%;--bar-color:var(--green-strong)`}
-				></span>
+				<span class="game-bar-fill" style={`width:${chance}%;--bar-color:var(--success)`}></span>
 			</div>
 		</div>
 		<button
@@ -400,7 +399,7 @@
 	<section class="meta-upgrades" aria-labelledby="memory-title">
 		<div class="section-heading">
 			<div>
-				<span class="eyebrow">영구 성장</span>
+				<span class="caption">영구 성장</span>
 				<h2 id="memory-title">기억의 파편</h2>
 			</div>
 			<span class="game-pill">✨ {currentGame.memoryShards.toLocaleString()}</span>
@@ -434,7 +433,7 @@
 	<section class="rebirth" aria-labelledby="rebirth-title">
 		<div class="section-heading">
 			<div>
-				<span class="eyebrow">다음 환생 {currentGame.rebirthCount + 1}회</span>
+				<span class="caption">다음 환생 {currentGame.rebirthCount + 1}회</span>
 				<h2 id="rebirth-title">환생</h2>
 			</div>
 			<span class="game-pill">강화 {currentGame.successfulUpgradeCount} / {rebirthTarget}</span>
@@ -535,7 +534,7 @@
 	}
 	.section-note {
 		margin: 0.5rem 0 0.8rem;
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		font-size: 0.8rem;
 	}
 	.memory-options {
@@ -591,7 +590,7 @@
 		height: 2rem;
 		flex-shrink: 0;
 		border-radius: 50%;
-		background: var(--paper-soft);
+		background: var(--surface-soft);
 		font-size: 1.15rem;
 	}
 	.option-copy {
@@ -601,7 +600,7 @@
 	}
 	.option-name {
 		font-size: var(--text-xs);
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.option-copy strong {
 		font-size: 1.35rem;
@@ -623,11 +622,11 @@
 		height: 1.15rem;
 		border-radius: 50%;
 		font-size: 0.65rem;
-		font-weight: 700;
-		color: var(--paper);
+		font-weight: var(--weight-bold);
+		color: var(--surface);
 	}
 	[aria-pressed='true'] .selection-dot {
-		background: var(--brown);
+		background: var(--primary);
 	}
 	@media (max-width: 30rem) {
 		.upgrade-options button {
@@ -641,7 +640,7 @@
 	}
 
 	.short {
-		color: var(--red);
+		color: var(--danger);
 		font-size: var(--text-xs);
 	}
 
@@ -673,10 +672,10 @@
 		height: 78px;
 		border: var(--border);
 		border-radius: var(--radius-lg);
-		background: radial-gradient(circle, var(--paper) 0%, var(--paper-deep) 100%);
+		background: radial-gradient(circle, var(--surface) 0%, var(--surface-deep) 100%);
 		box-shadow:
 			inset 0 1px 0 #ffffff80,
-			0 2px 0 var(--paper-deep);
+			0 2px 0 var(--surface-deep);
 	}
 	svg {
 		width: 58px;
@@ -693,10 +692,6 @@
 		flex-wrap: wrap;
 		gap: 0.35rem;
 		margin-bottom: 0.25rem;
-	}
-	.eyebrow {
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
 	}
 	h2 {
 		margin: 0.15rem 0 0.6rem;
@@ -718,10 +713,10 @@
 		flex-wrap: wrap;
 		gap: 0.3rem;
 		font-size: 0.8rem;
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.chance b {
-		color: var(--brown);
+		color: var(--primary);
 		font-variant-numeric: tabular-nums;
 	}
 	.upgrade {
@@ -734,7 +729,7 @@
 		padding: 0.75rem;
 	}
 	.upgrade-title {
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 	.cost {
 		display: flex;
@@ -742,7 +737,7 @@
 		gap: 0.5rem;
 		padding: 0.12rem 0.55rem;
 		border-radius: var(--radius-pill);
-		background: color-mix(in oklch, var(--paper) 16%, transparent);
+		background: color-mix(in oklch, var(--surface) 16%, transparent);
 		font-size: 0.8rem;
 	}
 	.message {
@@ -750,7 +745,7 @@
 	}
 	details {
 		margin-top: 0.8rem;
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		font-size: 0.8rem;
 	}
 	summary {

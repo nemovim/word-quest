@@ -32,19 +32,19 @@
 				{solvedResult.status === 'pass' ? '넘김' : solvedResult.reasonLabel}
 			</span>
 			{#if solvedResult.acceptedAnswer}
-				<span class="accepted-note">내 답: <strong>{solvedResult.acceptedAnswer}</strong></span>
+				<span class="caption">내 답: <strong>{solvedResult.acceptedAnswer}</strong></span>
 			{/if}
-			<span class="game-pill review">{solvedResult.nextReviewLabel} 뒤 복습</span>
+			<span class="game-pill muted">{solvedResult.nextReviewLabel} 뒤 복습</span>
 		</div>
 		<div class="solved-main">
 			<strong class="solved-word">{solvedResult.correctAnswer}</strong>
-			<small class="pronunciation">[{solvedResult.pronunciationText}]</small>
+			<small class="caption">[{solvedResult.pronunciationText}]</small>
 			{#if solvedResult.pronunciationIpa}
-				<small class="ipa">{solvedResult.pronunciationIpa}</small>
+				<small class="caption">{solvedResult.pronunciationIpa}</small>
 			{/if}
 		</div>
 		{#if solvedResult.acceptedAnswer}
-			<small class="nuance-hint">{solvedResult.hintText}</small>
+			<small class="caption">{solvedResult.hintText}</small>
 		{/if}
 	</div>
 	<button type="button" class="button" onclick={onNext}>다음 →</button>
@@ -56,59 +56,49 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: var(--spacing-4);
-		padding: 0.9rem 1rem;
+		padding: var(--spacing-4);
 	}
+
 	.solved-panel:not(.is-pass) {
-		background: color-mix(in oklch, var(--paper) 65%, var(--green));
+		border-color: color-mix(in oklch, var(--success) 45%, var(--line));
 	}
+
 	.solved-body {
 		display: grid;
-		gap: 0.35rem;
+		gap: var(--spacing-2);
 		min-width: 0;
 	}
-	.solved-meta {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.4rem 0.6rem;
-	}
-	.accepted-note {
-		font-size: var(--text-xs);
-		color: var(--brown);
-	}
+
+	.solved-meta,
 	.solved-main {
 		display: flex;
 		flex-wrap: wrap;
 		align-items: baseline;
-		gap: 0.25rem 0.55rem;
+		gap: var(--spacing-1) var(--spacing-2);
 	}
+
 	.solved-word {
-		font-size: var(--text-xl);
-		color: var(--brown);
+		font-size: var(--text-2xl);
+		font-weight: var(--weight-heavy);
+		color: var(--success-strong);
 		overflow-wrap: anywhere;
 	}
-	.pronunciation,
-	.ipa {
-		color: var(--ink-soft);
-		font-size: var(--text-sm);
+
+	.is-pass .solved-word {
+		color: var(--text);
 	}
-	.review {
-		color: var(--ink-soft);
-	}
-	.nuance-hint {
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
-		line-height: 1.5;
-	}
+
 	button {
 		flex-shrink: 0;
 		white-space: nowrap;
 	}
+
 	@media (max-width: 34rem) {
 		.solved-panel {
 			flex-direction: column;
 			align-items: stretch;
 		}
+
 		button {
 			width: 100%;
 		}

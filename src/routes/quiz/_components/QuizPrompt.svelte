@@ -281,7 +281,7 @@
 					</button>
 				</div>
 				{#if reportError}
-					<aside class="game-card feedback-notice report-error" role="alert">{reportError}</aside>
+					<aside class="feedback-notice message-error" role="alert">{reportError}</aside>
 				{/if}
 			</form>
 		{/if}
@@ -311,7 +311,7 @@
 							>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</span
 						>
 						<span class="submitted-answer">
-							<small>내 답</small>
+							<small class="caption">내 답</small>
 							<strong class="submitted-value">{lastSubmittedAnswer}</strong>
 						</span>
 						{#if wrongAttemptCount >= 3}
@@ -370,35 +370,33 @@
 <style>
 	.prompt-panel {
 		display: grid;
-		gap: var(--spacing-2);
+		gap: var(--spacing-3);
 		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
-		background: var(--paper);
 	}
+
 	.sentence-label {
 		width: fit-content;
 	}
-	.result-panel {
-		display: grid;
-		gap: var(--spacing-3);
-	}
 
 	p {
-		margin: 0;
 		font-size: clamp(1.05rem, 2vw, 1.3rem);
-		line-height: 1.55;
+		line-height: 1.6;
 		overflow-wrap: anywhere;
-	}
-
-	small {
-		font-weight: 700;
-		color: var(--ink-soft);
 	}
 
 	hr {
 		width: 100%;
+		margin: var(--spacing-1) 0;
 		border: 0;
-		border-top: 0.1rem dashed var(--line);
-		margin-block: var(--spacing-2);
+		border-top: var(--border);
+	}
+
+	.highlight {
+		padding: 0.1rem 0.45rem;
+		border-radius: var(--radius-xs);
+		background: var(--primary-soft);
+		color: var(--primary-strong);
+		font-weight: var(--weight-bold);
 	}
 
 	.blanks {
@@ -408,153 +406,53 @@
 		margin: 0 var(--spacing-1);
 	}
 
+	.blanks input,
+	.solved-answer {
+		border: 0;
+		border-bottom: 3px solid var(--primary);
+		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+		background: var(--primary-soft);
+		font-weight: var(--weight-bold);
+	}
+
 	.blanks input {
 		width: 8rem;
 		min-width: 8rem;
 		max-width: min(45vw, 14rem);
-		border: 0;
-		border-bottom: 0.15rem solid var(--brown);
-		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-		background: var(--paper-deep);
 		padding: 0 var(--spacing-2);
 		text-align: center;
 	}
 
 	.blanks input::placeholder {
-		color: var(--ink-soft);
-		opacity: 0.72;
+		color: var(--text-soft);
+		opacity: 0.7;
 	}
 
 	.word-count {
 		position: absolute;
-		top: -0.65rem;
+		top: -0.7rem;
 		right: 0.2rem;
-		z-index: 1;
-		padding: 0.08rem 0.3rem;
-
-		line-height: 1.2;
-		white-space: nowrap;
+		padding: 0.05rem 0.35rem;
 		pointer-events: none;
 	}
 
 	.solved-answer {
 		padding: 0.05em 0.35em;
-		border-bottom: 0.16rem solid var(--brown);
-		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
-		background: var(--paper-deep);
-		font-weight: 700;
+		color: var(--primary-strong);
 		overflow-wrap: anywhere;
-	}
-
-	.answer-actions {
-		display: grid;
-		grid-template-columns: minmax(6rem, 1fr) 2fr;
-		gap: var(--spacing-3);
-	}
-
-	.answer-actions .button {
-		width: 100%;
-	}
-	.feedback-notes {
-		display: grid;
-		gap: var(--spacing-3);
-	}
-	.feedback-notes:empty {
-		display: none;
-	}
-	.feedback-notes p {
-		font-size: var(--text-sm);
-		margin: 0;
-	}
-	.answer-required {
-		font-weight: 600;
-	}
-	.answer-required p {
-		font-size: var(--text-base);
-	}
-	.feedback-notice {
-		display: grid;
-		gap: 0.45rem;
-		width: 100%;
-		min-width: 0;
-		padding: 0.75rem 1rem;
-		color: var(--brown);
-		overflow-wrap: anywhere;
-	}
-	.wrong-answer {
-		display: grid;
-		gap: 0.55rem;
-		padding: 0.8rem 1rem;
-		color: var(--ink);
-		overflow-wrap: anywhere;
-	}
-	.wrong-answer:not(.synonym) {
-		background: var(--red-soft);
-	}
-	.wrong-header {
-		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.45rem 0.65rem;
-	}
-	.submitted-answer {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.35rem;
-		font-size: var(--text-sm);
-	}
-	.submitted-answer small {
-		font-size: var(--text-xs);
-		color: var(--ink-soft);
-	}
-	.submitted-value {
-		padding: 0.1rem 0.45rem;
-		border: var(--border);
-		border-radius: var(--radius-xs);
-		background: var(--paper);
-		color: var(--brown);
-		font-weight: 700;
-	}
-	.attempts-left {
-		margin-left: auto;
-		color: var(--ink-soft);
-	}
-	.wrong-hints {
-		display: grid;
-		gap: 0.25rem;
-		padding-top: 0.45rem;
-		border-top: 1px dashed var(--line);
-		color: var(--ink-soft);
-		line-height: 1.55;
-	}
-	.wrong-hints strong {
-		color: var(--brown);
-	}
-	.pending p {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-	}
-
-	.highlight {
-		padding: 0.1rem 0.5rem;
-		border-radius: 0.2rem;
-		background: var(--brown-soft);
-		font-weight: 700;
 	}
 
 	.report-area {
 		display: grid;
 		justify-items: end;
-		gap: var(--spacing-2);
 	}
 
 	.report-button {
 		border: 0;
 		padding: 0;
-		background: transparent;
-		color: var(--ink-soft);
-		font-size: var(--text-sm);
+		background: none;
+		color: var(--text-soft);
+		font-size: var(--text-xs);
 		text-decoration: underline;
 	}
 
@@ -563,27 +461,23 @@
 		width: min(100%, 28rem);
 		gap: var(--spacing-3);
 		padding: var(--spacing-3);
-		margin-top: var(--spacing-2);
-		background: var(--paper-soft);
-	}
-
-	.report-form > label {
 		font-size: var(--text-sm);
 	}
 
-	.report-form textarea {
-		min-height: 4rem;
-		resize: vertical;
-	}
-
 	.report-form fieldset {
+		margin: 0;
 		padding: 0;
 		border: 0;
 	}
 
 	.report-form legend {
 		margin-bottom: var(--spacing-2);
-		font-size: var(--text-sm);
+		font-weight: var(--weight-bold);
+	}
+
+	.report-form textarea {
+		min-height: 4rem;
+		resize: vertical;
 	}
 
 	.issue-options {
@@ -596,7 +490,6 @@
 		display: flex;
 		align-items: center;
 		gap: var(--spacing-2);
-		font-size: var(--text-sm);
 	}
 
 	.report-actions {
@@ -606,10 +499,93 @@
 	}
 
 	.report-success {
-		color: var(--green-strong);
+		color: var(--success);
+		font-weight: var(--weight-bold);
 	}
 
-	.report-error {
-		color: var(--red);
+	.result-panel,
+	.feedback-notes {
+		display: grid;
+		gap: var(--spacing-3);
+	}
+
+	.feedback-notes:empty {
+		display: none;
+	}
+
+	.feedback-notes p {
+		font-size: var(--text-sm);
+	}
+
+	.answer-actions {
+		display: grid;
+		grid-template-columns: minmax(6rem, 1fr) 2fr;
+		gap: var(--spacing-3);
+	}
+
+	.answer-actions .button {
+		width: 100%;
+		min-height: 3.25rem;
+		font-size: var(--text-lg);
+	}
+
+	.feedback-notice,
+	.wrong-answer {
+		display: grid;
+		gap: var(--spacing-2);
+		min-width: 0;
+		padding: var(--spacing-3) var(--spacing-4);
+		overflow-wrap: anywhere;
+	}
+
+	.feedback-notice {
+		font-weight: var(--weight-bold);
+	}
+
+	.wrong-answer:not(.synonym) {
+		border-color: color-mix(in oklch, var(--danger) 45%, var(--line));
+	}
+
+	.wrong-header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--spacing-2) var(--spacing-3);
+	}
+
+	.submitted-answer {
+		display: inline-flex;
+		align-items: center;
+		gap: var(--spacing-1);
+		font-size: var(--text-sm);
+	}
+
+	.submitted-value {
+		padding: 0.1rem 0.5rem;
+		border-radius: var(--radius-xs);
+		background: var(--surface);
+	}
+
+	.attempts-left {
+		margin-left: auto;
+	}
+
+	.wrong-hints {
+		display: grid;
+		gap: var(--spacing-1);
+		padding-top: var(--spacing-2);
+		border-top: var(--border);
+		color: var(--text-soft);
+	}
+
+	.wrong-hints strong {
+		color: var(--text);
+	}
+
+	.pending p {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-2);
+		color: var(--primary-strong);
 	}
 </style>

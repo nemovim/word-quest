@@ -40,7 +40,7 @@
 	});
 </script>
 
-<div class="game-card arena" class:boss={shown.boss}>
+<div class="game-inset arena" class:boss={shown.boss}>
 	<div class="monster-heading">
 		<span class="game-pill accent level-badge">Lv.{shown.level ?? 10}</span>
 		<h2>{MONSTER_NAMES[shown.kind ?? (shown.boss ? 'guardian' : 'slime')]}</h2>
@@ -119,19 +119,18 @@
 	}
 
 	.arena {
-		--bar-color: var(--green-strong);
+		--bar-color: var(--success);
 		display: grid;
 		grid-template-columns: 112px minmax(0, 1fr);
 		grid-template-rows: 1fr 1fr;
 		align-items: center;
 		column-gap: 0.9rem;
 		padding: 0.75rem 1rem;
-		background: linear-gradient(145deg, var(--paper), var(--paper-deep));
 	}
 	.arena.boss {
-		--bar-color: var(--red);
-		border-color: var(--line-gold);
-		background: linear-gradient(145deg, var(--paper), var(--yellow));
+		--bar-color: var(--danger);
+		background: var(--gold-soft);
+		box-shadow: inset 0 0 0 2px var(--gold);
 	}
 	.monster-heading {
 		grid-column: 2;
@@ -153,15 +152,11 @@
 		font-size: 0.65rem;
 	}
 	h2 {
-		margin: 0;
-		font-size: 1.1rem;
-		line-height: 1.2;
-		color: var(--brown);
-		letter-spacing: -0.04em;
+		font-size: var(--text-lg);
 	}
 	.hp-state {
 		font-size: var(--text-xs);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 	.impact-stage {
 		grid-column: 1;
@@ -174,7 +169,7 @@
 		border-radius: 50%;
 		background: radial-gradient(
 			circle,
-			color-mix(in oklch, var(--paper) 85%, transparent) 0%,
+			color-mix(in oklch, var(--surface) 85%, transparent) 0%,
 			transparent 70%
 		);
 		isolation: isolate;
@@ -254,13 +249,13 @@
 		z-index: 3;
 		left: 60%;
 		top: 12%;
-		color: #9c5228;
-		font:
-			900 1.5rem/1.1 system-ui,
-			sans-serif;
+		color: var(--danger);
+		font-size: 1.5rem;
+		font-weight: var(--weight-heavy);
+		line-height: 1.1;
 		text-shadow:
-			0 2px #fff6dd,
-			1px 0 #fff6dd;
+			0 2px var(--surface),
+			1px 0 var(--surface);
 		pointer-events: none;
 		animation: damage 0.95s both;
 		white-space: nowrap;
@@ -278,7 +273,7 @@
 		animation: heavy-recoil 0.6s both;
 	}
 	.combo .damage {
-		color: #a66c12;
+		color: var(--gold-strong);
 		font-size: 2rem;
 	}
 	.combo .cut {
@@ -304,12 +299,12 @@
 		justify-content: space-between;
 		align-items: center;
 		font-size: var(--text-xs);
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		margin: 0 0.1rem 0.25rem;
 		font-variant-numeric: tabular-nums;
 	}
 	.hp-label b {
-		color: var(--brown);
+		color: var(--primary);
 		font-size: 0.85rem;
 	}
 	.track {
@@ -325,7 +320,7 @@
 		border-radius: var(--radius-pill);
 	}
 	.trail {
-		background: #e8b66d;
+		background: var(--gold);
 		transition: width 0.6s 0.22s ease-out;
 	}
 	.fill {
@@ -347,13 +342,10 @@
 		animation: bar-hit 0.35s both;
 	}
 	.low {
-		--bar-color: var(--red);
-	}
-	.low .track {
-		border-color: var(--line-red);
+		--bar-color: var(--danger);
 	}
 	.empty .hp-label {
-		color: var(--brown);
+		color: var(--primary);
 	}
 	@media (max-width: 400px) {
 		.arena {

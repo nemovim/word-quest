@@ -119,7 +119,7 @@
 	}
 
 	header p {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 		margin-bottom: var(--spacing-3);
 	}
 
@@ -142,22 +142,14 @@
 		padding-inline: clamp(var(--spacing-4), 4vw, var(--spacing-8));
 	}
 
-	:global(.add-card h2) {
-		margin: 0;
-	}
-
-	:global(.add-card p) {
-		margin: 0;
-	}
-
 	:global(.add-error) {
 		padding-block: var(--spacing-3);
 		padding-inline: var(--spacing-4);
-		border: 1px solid color-mix(in oklch, var(--line-red) 45%, transparent);
+		border: 1px solid color-mix(in oklch, var(--danger) 45%, transparent);
 		border-radius: var(--radius-md);
-		background: var(--red-soft);
-		color: var(--red);
-		font-weight: 700;
+		background: var(--danger-soft);
+		color: var(--danger);
+		font-weight: var(--weight-bold);
 	}
 
 	:global(.add-choice) {
@@ -172,8 +164,8 @@
 	}
 
 	:global(.add-choice:has(:checked)) {
-		border-color: var(--brown);
-		background: var(--paper-deep);
+		border-color: var(--primary);
+		background: var(--surface-deep);
 	}
 
 	:global(.add-choice > input) {
@@ -185,12 +177,12 @@
 	:global(.add-highlight),
 	:global(.add-blank) {
 		border-radius: var(--radius-xs);
-		background: var(--brown-soft);
+		background: var(--primary-soft);
 	}
 
 	:global(.add-highlight) {
 		padding-inline: var(--spacing-1);
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 
 	:global(.add-blank) {
@@ -201,6 +193,6 @@
 	}
 
 	:global(.add-hint) {
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 </style>

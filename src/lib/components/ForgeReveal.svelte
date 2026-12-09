@@ -117,11 +117,11 @@
 		padding: 0;
 		border: 0;
 		overflow: auto;
-		color: var(--ink);
-		background: radial-gradient(ellipse at 50% 38%, #fff5d8, #ecd0a8 72%);
+		color: var(--text);
+		background: radial-gradient(ellipse at 50% 38%, var(--surface), var(--gold-soft) 72%);
 	}
 	dialog::backdrop {
-		background: #302218b0;
+		background: oklch(0.25 0.06 var(--hue) / 60%);
 		backdrop-filter: blur(8px);
 	}
 	.stage {
@@ -181,10 +181,10 @@
 	.level {
 		display: inline-block;
 		margin-top: 0.6rem;
-		color: #895820;
-		font:
-			800 2.4rem/1.3 system-ui,
-			sans-serif;
+		color: var(--primary-strong);
+		font-size: 2.4rem;
+		font-weight: var(--weight-heavy);
+		line-height: 1.3;
 	}
 	h2 {
 		font-size: clamp(1.3rem, 4vw, 2rem);
@@ -194,7 +194,7 @@
 	p {
 		font-size: 1rem;
 		line-height: 1.6;
-		color: var(--ink-soft);
+		color: var(--text-soft);
 	}
 	.gains {
 		display: flex;
@@ -213,10 +213,9 @@
 		animation-delay: 0.45s;
 	}
 	.gains b {
-		font:
-			800 2rem system-ui,
-			sans-serif;
-		color: #895820;
+		color: var(--primary-strong);
+		font-size: 2rem;
+		font-weight: var(--weight-heavy);
 	}
 	.return {
 		z-index: 1;

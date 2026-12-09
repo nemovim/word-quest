@@ -67,7 +67,7 @@
 <div class="dashboard">
 	<div class="record">
 		<section class="game-card overview" aria-label="학습 현황">
-			<header>
+			<header class="spread">
 				<h1>
 					어휘 레벨
 					<strong>{(Math.floor(data.user.currentLevel * 100) / 100).toFixed(2)}</strong>
@@ -87,7 +87,7 @@
 					aria-label={`체력 ${currentHp} / ${maxHp}`}
 					title="현재 체력 / 최대 체력"
 				>
-					<div class="health-head">
+					<div class="spread health-head">
 						<span class="health-label">
 							<Heart size={16} fill="currentColor" strokeWidth={1.5} aria-hidden="true" />
 							체력
@@ -95,9 +95,7 @@
 						<strong>{currentHp}<small> / {maxHp}</small></strong>
 					</div>
 					<div class="game-bar" aria-hidden="true">
-						<span
-							class="game-bar-fill"
-							style={`width:${hpPercent}%;--bar-color:${hpPercent <= 25 ? 'var(--red)' : '#c46569'}`}
+						<span class="game-bar-fill" style={`width:${hpPercent}%;--bar-color:var(--danger)`}
 						></span>
 					</div>
 				</div>
@@ -114,10 +112,10 @@
 				</a>
 			{/if}
 
-			<small class="total">누적 {summary.totalReviewCount}개 학습</small>
+			<small class="caption total">누적 {summary.totalReviewCount}개 학습</small>
 		</section>
 		<section class="game-card ranking" aria-labelledby="ranking-title">
-			<header>
+			<header class="spread">
 				<h2 id="ranking-title">어휘 레벨 순위</h2>
 				<span class="game-pill">전체 {data.ranking.length}명</span>
 			</header>
@@ -129,9 +127,9 @@
 						>
 						<span class="ranking-name"
 							>{entry.name}{#if entry.isCurrentUser}
-								<span class="game-pill soft me-badge">나</span>{/if}</span
+								<span class="game-pill accent">나</span>{/if}</span
 						>
-						<span class="studied-count">{entry.studiedCount}개 학습</span>
+						<span class="caption">{entry.studiedCount}개 학습</span>
 						<strong>{(Math.floor(entry.level * 100) / 100).toFixed(2)}</strong>
 					</li>
 				{/each}
@@ -147,7 +145,7 @@
 </div>
 
 <footer>
-	<small class="account">{data.user.email}</small>
+	<small class="caption account">{data.user.email}</small>
 	{#if $pwaInstallPrompt}
 		<button class="button" onclick={requestPwaInstall}>
 			<Download aria-hidden="true" />
@@ -180,47 +178,9 @@
 	</aside>
 {/if}
 
-<small class="app-version">word-quest v{version}</small>
+<small class="caption app-version">word-quest v{version}</small>
 
 <style>
-	.adventure-status {
-		display: flex;
-		align-items: center;
-		gap: 0.65rem;
-		margin-bottom: 0.9rem;
-	}
-	.health-box {
-		flex: 1;
-		min-width: 0;
-		display: grid;
-		gap: 0.35rem;
-		padding: 0.5rem 0.7rem;
-	}
-	.health-head {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		font-size: var(--text-xs);
-		color: var(--ink-soft);
-	}
-	.health-label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.3rem;
-		color: #c46569;
-		font-weight: 700;
-	}
-	.health-head strong {
-		color: var(--ink);
-		font-size: var(--text-sm);
-		font-variant-numeric: tabular-nums;
-	}
-	.health-head strong small {
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
-		font-weight: 400;
-	}
 	.dashboard {
 		display: grid;
 		grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
@@ -234,146 +194,154 @@
 		min-width: 0;
 	}
 
-	.ranking,
-	.overview {
+	.overview,
+	.ranking {
+		display: grid;
+		gap: var(--spacing-4);
 		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
-	}
-	.ranking h2 {
-		margin: 0;
-		font-size: var(--text-lg);
-	}
-	.ranking-list {
-		list-style: none;
-		padding: 0;
-		margin: 0.8rem 0 0;
-		max-height: 18rem;
-		overflow-y: auto;
-	}
-	.ranking-list li {
-		display: grid;
-		grid-template-columns: 1.85rem minmax(0, 1fr) auto auto;
-		align-items: center;
-		gap: 0.5rem;
-		padding: 0.5rem 0.55rem;
-		border-bottom: 1px solid var(--line);
-		font-size: 0.9rem;
-	}
-	.ranking-list li:last-child {
-		border-bottom: 0;
-	}
-	.ranking-list .current-user {
-		border: var(--border);
-		border-radius: var(--radius-md);
-		background: var(--paper);
-		box-shadow: 0 2px 0 var(--paper-deep);
-	}
-	.rank {
-		display: grid;
-		place-items: center;
-		width: 1.7rem;
-		height: 1.7rem;
-		border: var(--border);
-		border-radius: 50%;
-		background: var(--paper-deep);
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
-		font-weight: 700;
-		font-variant-numeric: tabular-nums;
-	}
-	.rank[data-rank='1'] {
-		border-color: #d3b26a;
-		background: #f2dfb1;
-		color: #7a5216;
-	}
-	.rank[data-rank='2'] {
-		border-color: #c5bfb4;
-		background: #eae6de;
-		color: #565047;
-	}
-	.rank[data-rank='3'] {
-		border-color: #cca786;
-		background: #edd7c2;
-		color: #784b2a;
-	}
-	.ranking-name {
-		display: flex;
-		align-items: center;
-		gap: 0.35rem;
-		flex-wrap: wrap;
-		overflow-wrap: anywhere;
-	}
-	.me-badge {
-		padding: 0.05rem 0.4rem;
-		font-size: 0.68rem;
-	}
-	.studied-count {
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
-		white-space: nowrap;
-	}
-	.ranking-list strong {
-		color: var(--brown);
-		font-variant-numeric: tabular-nums;
-	}
-	header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 0.75rem;
 	}
 
 	h1 {
 		display: grid;
-		gap: var(--spacing-2);
-		margin: 0;
-		color: var(--ink-soft);
-		font-size: var(--text-base);
+		gap: var(--spacing-1);
+		color: var(--text-soft);
+		font-size: var(--text-sm);
 	}
 
 	h1 strong {
-		color: var(--brown);
-		font-size: var(--text-4xl);
+		color: var(--primary);
+		font-size: 2.75rem;
+		font-weight: var(--weight-heavy);
 		font-variant-numeric: tabular-nums;
 		line-height: 1;
 	}
+
 	.counts {
 		display: grid;
 		grid-template-columns: repeat(3, minmax(0, 1fr));
-		gap: 0.5rem;
-		margin: 1rem 0 1.2rem;
+		gap: var(--spacing-2);
 	}
+
 	.counts strong {
-		font-size: 1.4rem;
-		color: var(--brown);
+		font-size: var(--text-2xl);
+		font-weight: var(--weight-heavy);
+		color: var(--text);
+	}
+
+	.adventure-status {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-3);
+	}
+
+	.health-box {
+		flex: 1;
+		min-width: 0;
+		display: grid;
+		gap: var(--spacing-2);
+		padding: var(--spacing-3);
+	}
+
+	.health-head {
+		font-size: var(--text-xs);
+	}
+
+	.health-label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		color: var(--danger);
+		font-weight: var(--weight-bold);
+	}
+
+	.health-head strong {
+		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 	}
+
+	.health-head strong small {
+		color: var(--text-soft);
+		font-size: var(--text-xs);
+	}
+
 	.explore {
 		width: 100%;
-		padding: 0.75rem;
+		min-height: 3.5rem;
 		font-size: var(--text-lg);
 	}
+
 	.total {
-		display: block;
 		text-align: center;
-		margin-top: 0.65rem;
-		font-size: var(--text-xs);
-		color: var(--ink-soft);
 	}
-	.account {
-		margin-right: auto;
-		overflow-wrap: anywhere;
-		color: var(--ink-soft);
-		font-size: var(--text-xs);
+
+	.ranking-list {
+		display: grid;
+		gap: var(--spacing-1);
+		max-height: 20rem;
+		margin: 0;
+		padding: 0;
+		overflow-y: auto;
+		list-style: none;
 	}
-	footer {
-		margin-top: 1.4rem;
-		padding-top: var(--spacing-4);
-		border-top: 1px dashed var(--line);
+
+	.ranking-list li {
+		display: grid;
+		grid-template-columns: 2rem minmax(0, 1fr) auto auto;
 		align-items: center;
+		gap: var(--spacing-2);
+		padding: var(--spacing-2);
+		border-radius: var(--radius-md);
+		font-size: var(--text-sm);
+	}
+
+	.ranking-list .current-user {
+		background: var(--primary-soft);
+	}
+
+	.rank {
+		display: grid;
+		place-items: center;
+		width: 1.8rem;
+		height: 1.8rem;
+		border-radius: 50%;
+		background: var(--surface-soft);
+		color: var(--text-soft);
+		font-size: var(--text-xs);
+		font-weight: var(--weight-bold);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.rank[data-rank] {
+		background: var(--gold-soft);
+		color: var(--gold-strong);
+	}
+
+	.rank[data-rank='1'] {
+		background: var(--gold);
+		color: var(--text);
+	}
+
+	.ranking-name {
 		display: flex;
 		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--spacing-1);
+		font-weight: var(--weight-bold);
+		overflow-wrap: anywhere;
+	}
+
+	.ranking-list strong {
+		color: var(--primary);
+		font-variant-numeric: tabular-nums;
+	}
+
+	footer {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
 		justify-content: flex-end;
 		gap: var(--spacing-3);
+		margin-top: var(--spacing-6);
 	}
 
 	footer :global(svg) {
@@ -381,29 +349,28 @@
 		height: 1.1em;
 	}
 
+	.account {
+		margin-right: auto;
+		overflow-wrap: anywhere;
+	}
+
 	.install-help {
 		display: grid;
 		gap: var(--spacing-3);
 		margin-top: var(--spacing-5);
-		padding-block: var(--spacing-4);
-		padding-inline: var(--spacing-5);
-		background: var(--paper);
-	}
-
-	.install-help :is(h2, ol) {
-		margin: 0;
+		padding: var(--spacing-4) var(--spacing-5);
 	}
 
 	.install-help ol {
 		display: grid;
 		gap: var(--spacing-2);
+		margin: 0;
 		padding-left: var(--spacing-5);
 	}
 
 	.app-version {
 		display: block;
-		margin-top: var(--spacing-5);
-		color: var(--ink-soft);
+		margin-top: var(--spacing-4);
 		text-align: right;
 	}
 

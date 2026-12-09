@@ -124,7 +124,7 @@
 		display: block;
 		margin: 0.6rem 0;
 		font-size: 0.9rem;
-		font-weight: 700;
+		font-weight: var(--weight-bold);
 	}
 	input:not([type='hidden']) {
 		display: block;
@@ -133,8 +133,8 @@
 		margin-top: 0.25rem;
 		border: var(--border);
 		border-radius: var(--radius-sm);
-		background: var(--paper);
-		color: var(--ink);
+		background: var(--surface);
+		color: var(--text);
 	}
 	.actions {
 		display: flex;
@@ -148,7 +148,7 @@
 		font-size: 0.85rem;
 	}
 	.message {
-		font-weight: 700;
-		color: var(--brown);
+		font-weight: var(--weight-bold);
+		color: var(--primary);
 	}
 </style>

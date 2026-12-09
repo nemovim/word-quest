@@ -337,8 +337,11 @@
 				<QuizHeader encounter={currentEncounter} />
 				<span class="game-pill soft final-label">마지막 문제의 정답</span>
 				<strong>{finalAnswer}</strong>
-				{#if result?.pronunciationText}<small>[{result.pronunciationText}]</small>{/if}
-				{#if result?.pronunciationIpa}<small>영어 발음 {result.pronunciationIpa}</small>{/if}
+				{#if result?.pronunciationText}<small class="caption">[{result.pronunciationText}]</small
+					>{/if}
+				{#if result?.pronunciationIpa}<small class="caption"
+						>영어 발음 {result.pronunciationIpa}</small
+					>{/if}
 				{#if answerParts}<p>{answerParts.before}<b>{finalAnswer}</b>{answerParts.after}</p>{/if}
 			</div>
 		{/if}
@@ -392,47 +395,10 @@
 {/if}
 
 <style>
-	.exhaustion {
-		margin-top: 1rem;
-		text-align: center;
-		justify-items: center;
-	}
-	.rest-icon {
-		font-size: 2.5rem;
-		color: var(--brown);
-	}
-	.recovery {
-		display: grid;
-		gap: 0.3rem;
-		padding: 1rem 2rem;
-		box-shadow: var(--surface-shadow);
-		color: var(--brown);
-	}
-	.recovery strong {
-		font-size: 2rem;
-		font-variant-numeric: tabular-nums;
-	}
-	.final-answer {
-		display: grid;
-		gap: 0.6rem;
-		width: 100%;
-		padding: 1rem;
-		text-align: left;
-	}
-	.final-label {
-		width: fit-content;
-	}
-	.final-answer > strong {
-		font-size: 1.5rem;
-		color: var(--brown);
-	}
-	.final-answer small {
-		color: var(--ink-soft);
-	}
 	.quiz-page {
-		margin-top: 0.65rem;
 		display: grid;
-		gap: 0.65rem;
+		gap: var(--spacing-3);
+		margin-top: var(--spacing-3);
 	}
 
 	.complete {
@@ -441,13 +407,11 @@
 		margin-top: var(--spacing-4);
 		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
 	}
+
 	.complete-title {
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-	}
-	.complete :is(h2, p) {
-		margin: 0;
+		gap: var(--spacing-2);
 	}
 
 	.complete-actions {
@@ -455,5 +419,46 @@
 		flex-wrap: wrap;
 		justify-content: flex-end;
 		gap: var(--spacing-3);
+	}
+
+	.exhaustion {
+		justify-items: center;
+		text-align: center;
+	}
+
+	.rest-icon {
+		font-size: 2.5rem;
+		color: var(--primary);
+	}
+
+	.recovery {
+		display: grid;
+		gap: var(--spacing-1);
+		padding: var(--spacing-4) var(--spacing-8);
+		color: var(--primary-strong);
+		font-weight: var(--weight-bold);
+	}
+
+	.recovery strong {
+		font-size: var(--text-3xl);
+		font-weight: var(--weight-heavy);
+		font-variant-numeric: tabular-nums;
+	}
+
+	.final-answer {
+		display: grid;
+		gap: var(--spacing-2);
+		width: 100%;
+		padding: var(--spacing-4);
+		text-align: left;
+	}
+
+	.final-label {
+		width: fit-content;
+	}
+
+	.final-answer > strong {
+		font-size: var(--text-2xl);
+		color: var(--primary);
 	}
 </style>
