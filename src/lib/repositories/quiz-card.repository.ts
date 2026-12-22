@@ -17,11 +17,16 @@ export type QuizCandidate = {
 	voca: VocaEntity;
 };
 
-type PreselectedVoca = Pick<VocaEntity, '_id' | 'originKey' | 'difficultyLevel' | 'utilityScore'>;
+type PreselectedVoca = Pick<
+	VocaEntity,
+	'_id' | 'originKey' | 'difficultyLevel' | 'utilityScore' | 'normalizedTargetText'
+>;
 
 type NewQuizCandidateQuery = {
 	currentLevel: number;
 	excludedVocaIds: string[];
+	/** English words whose learned meaning is not settled yet, so no other entry of them is new. */
+	excludedWords?: string[];
 	limit: number;
 	targetLang?: VocaEntity['targetLang'];
 	challengeOffset?: number;
@@ -128,14 +133,17 @@ async function findPreselectedVocas(input: NewQuizCandidateQuery): Promise<Prese
 				scoreEvaluationDeferred: { $ne: true },
 				quizExcludedByReportId: { $exists: false },
 				quizExclusionRule: { $exists: false },
-				...(input.excludedVocaIds.length === 0 ? {} : { _id: { $nin: input.excludedVocaIds } })
+				...(input.excludedVocaIds.length === 0 ? {} : { _id: { $nin: input.excludedVocaIds } }),
+				...(input.excludedWords?.length
+					? { normalizedTargetText: { $nin: input.excludedWords } }
+					: {})
 			};
 			let documents: unknown[] = [];
 			for (const minUtilityScore of PRESELECTION_UTILITY_SCORES) {
 				documents = await VocaModel.find({ ...filter, utilityScore: { $gte: minUtilityScore } })
 					.sort({ utilityScore: -1, originKey: 1 })
 					.limit(PRESELECTED_VOCAS_PER_LEVEL)
-					.select({ originKey: 1, difficultyLevel: 1, utilityScore: 1 })
+					.select({ originKey: 1, difficultyLevel: 1, utilityScore: 1, normalizedTargetText: 1 })
 					.lean();
 				if (documents.length >= PRESELECTED_VOCAS_PER_LEVEL) break;
 			}
@@ -156,8 +164,8 @@ async function selectNewQuizCandidates(input: NewQuizCandidateQuery): Promise<Qu
 		.select({ vocaId: 1 })
 		.lean();
 	const vocaIdsWithExamples = new Set(quizCardRefs.map((quizCard) => quizCard.vocaId));
-	const candidates = vocas.filter((voca) => vocaIdsWithExamples.has(voca._id));
-	const randomOrderByVocaId = new Map(candidates.map((voca) => [voca._id, Math.random()]));
+	const available = vocas.filter((voca) => vocaIdsWithExamples.has(voca._id));
+	const randomOrderByVocaId = new Map(available.map((voca) => [voca._id, Math.random()]));
 	const compareRandomOrder = (left: PreselectedVoca, right: PreselectedVoca): number =>
 		(randomOrderByVocaId.get(left._id) ?? 0) - (randomOrderByVocaId.get(right._id) ?? 0) ||
 		left.originKey.localeCompare(right.originKey);
@@ -171,6 +179,13 @@ async function selectNewQuizCandidates(input: NewQuizCandidateQuery): Promise<Qu
 			Math.abs((right.difficultyLevel ?? input.currentLevel) - input.currentLevel) ||
 		(right.utilityScore ?? 0) - (left.utilityScore ?? 0) ||
 		compareRandomOrder(left, right);
+	// One entry per English word: 지금 → now and 이제 → now must not come up together.
+	const candidateByWord = new Map<string, PreselectedVoca>();
+	for (const voca of available.sort(byUtilityAndDistance)) {
+		if (!candidateByWord.has(voca.normalizedTargetText))
+			candidateByWord.set(voca.normalizedTargetText, voca);
+	}
+	const candidates = [...candidateByWord.values()];
 	const fallback = [...candidates].sort(byDistanceAndUtility);
 	const candidatesByDifficulty = new Map<number, PreselectedVoca[]>();
 	for (const candidate of candidates) {
@@ -230,16 +245,19 @@ export async function findNewQuizCandidates(
 	const tags = parentTag == null ? [input.learningTag] : [input.learningTag, parentTag];
 	const candidates: QuizCandidate[] = [];
 	let excludedVocaIds = input.excludedVocaIds;
+	let excludedWords = input.excludedWords ?? [];
 	for (const learningTag of [...tags, undefined]) {
 		const matches = await selectNewQuizCandidates({
 			...input,
 			learningTag,
 			excludedVocaIds,
+			excludedWords,
 			limit: input.limit - candidates.length
 		});
 		candidates.push(...matches);
 		if (candidates.length >= input.limit) break;
 		excludedVocaIds = [...excludedVocaIds, ...matches.map(({ voca }) => voca._id)];
+		excludedWords = [...excludedWords, ...matches.map(({ voca }) => voca.normalizedTargetText)];
 	}
 	return candidates;
 }

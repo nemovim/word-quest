@@ -8,6 +8,7 @@ import {
 } from '$lib/shared/types/general.type';
 import { normalizeAnswer } from '$lib/shared/utils/answer.util';
 import { toPojo } from '$lib/shared/utils/general.util';
+import { isLongTermStage } from '$lib/shared/utils/review.util';
 
 const VOCA_SEARCH_RESULT_LIMIT = 100;
 const ENGLISH_SEARCH_CHARACTER_PATTERN = /[a-z0-9]/i;
@@ -158,6 +159,17 @@ export async function updateVocaDifficultyIfCurrent(
 export async function findVocaByIds(vocaIds: string[]): Promise<VocaEntity[]> {
 	const documents = await VocaModel.find({ _id: { $in: vocaIds } }).lean();
 	return documents.map(toPojo<VocaEntity>);
+}
+
+/** English words still being learned: their other entries wait until these are settled. */
+export async function findHeldWords(
+	reviewed: { vocaId: string; reviewStage: number }[]
+): Promise<string[]> {
+	const learning = reviewed.filter(({ reviewStage }) => !isLongTermStage(reviewStage));
+	if (learning.length === 0) return [];
+	return VocaModel.distinct('normalizedTargetText', {
+		_id: { $in: learning.map(({ vocaId }) => vocaId) }
+	});
 }
 
 export async function findPermanentlyExcludedVocaIds(vocaIds: string[]): Promise<string[]> {

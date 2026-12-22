@@ -79,15 +79,14 @@ export async function findDueReviewGroupsByUser(
 	};
 }
 
-export async function findReviewedVocaIdsByUserDirection(
+export async function findReviewedVocasByUserDirection(
 	userId: string,
 	directionField: 'promptLang' | 'answerLang',
 	directionLang: LanguageCode
-): Promise<string[]> {
-	return ReviewModel.distinct('vocaId', {
-		userId,
-		[directionField]: directionLang
-	});
+): Promise<Pick<ReviewEntity, 'vocaId' | 'reviewStage'>[]> {
+	return ReviewModel.find({ userId, [directionField]: directionLang })
+		.select({ _id: 0, vocaId: 1, reviewStage: 1 })
+		.lean<Pick<ReviewEntity, 'vocaId' | 'reviewStage'>[]>();
 }
 
 export async function deleteReviewsByUserAndVoca(userId: string, vocaId: string): Promise<number> {

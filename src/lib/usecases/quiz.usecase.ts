@@ -23,11 +23,12 @@ import {
 	findDueReviewGroupsByUser,
 	findReviewByUserAndVoca,
 	findReviewVocaIdsByUser,
-	findReviewedVocaIdsByUserDirection,
+	findReviewedVocasByUserDirection,
 	upsertReview
 } from '$lib/repositories/review.repository';
 import {
 	findOtherTargetTextsBySourceText,
+	findHeldWords,
 	findPermanentlyExcludedVocaIds,
 	findVocaByIds,
 	getVocaById,
@@ -69,6 +70,7 @@ import {
 	applyCorrectToReview,
 	applyPassToReview,
 	getNextDueAt,
+	isDueReview,
 	getReviewStageLabel,
 	isFirstReviewResult,
 	normalizeReviewStage
@@ -115,6 +117,9 @@ type QuizSolvedFeedback = {
 	nextReviewLabel: string;
 	/** The accepted synonym the user typed, when it differs from the example's answer. */
 	acceptedAnswer?: string;
+	/** The word was due for review and answered on the first try. */
+	isReviewHit?: boolean;
+	isReview?: boolean;
 };
 
 type SynonymAcceptance = {
@@ -554,11 +559,11 @@ export async function loadQuizPage(
 	const dueVocaIds = Array.from(
 		new Set([...availableReviews, ...reserve].map((reviewItem) => reviewItem.vocaId))
 	);
-	const [dueQuizCards, dueVocas, reviewedVocaIds] = await Promise.all([
+	const [dueQuizCards, dueVocas, reviewedVocas] = await Promise.all([
 		dueVocaIds.length === 0 ? [] : findQuizCardsByVocaIds(dueVocaIds),
 		dueVocaIds.length === 0 ? [] : findVocaByIds(dueVocaIds),
 		availableReviews.length < DEFAULT_QUIZ_SESSION_SIZE
-			? findReviewedVocaIdsByUserDirection(currentUser._id, directionField, KOREAN_LANGUAGE_CODE)
+			? findReviewedVocasByUserDirection(currentUser._id, directionField, KOREAN_LANGUAGE_CODE)
 			: null
 	]);
 	const quizCardMap = new Map(dueQuizCards.map((quizCard) => [quizCard.vocaId, quizCard]));
@@ -572,9 +577,9 @@ export async function loadQuizPage(
 
 	const candidateLimit = DEFAULT_QUIZ_SESSION_SIZE - encounters.length;
 	if (candidateLimit > 0) {
-		const knownVocaIds =
-			reviewedVocaIds ??
-			(await findReviewedVocaIdsByUserDirection(
+		const knownVocas =
+			reviewedVocas ??
+			(await findReviewedVocasByUserDirection(
 				currentUser._id,
 				directionField,
 				KOREAN_LANGUAGE_CODE
@@ -582,7 +587,18 @@ export async function loadQuizPage(
 		const candidates = await findNewQuizCandidates({
 			currentLevel: Math.round(currentUser.currentLevel),
 			challengeOffset: 1 + Math.round(2 * Math.exp(-ratingExperience(currentUser) / 10)),
-			excludedVocaIds: [...new Set([...knownVocaIds, ...dueVocaIds, ...unavailableVocaIds])],
+			excludedVocaIds: [
+				...new Set([
+					...knownVocas.map(({ vocaId }) => vocaId),
+					...dueVocaIds,
+					...unavailableVocaIds
+				])
+			],
+			// A word under review must not come up again as new, even once it is settled.
+			excludedWords: [
+				...(await findHeldWords(knownVocas)),
+				...dueVocas.map(({ normalizedTargetText }) => normalizedTargetText)
+			],
 			limit: candidateLimit,
 			...(currentUser.learningGoal == null || currentUser.learningGoal === 'all'
 				? {}
@@ -652,6 +668,11 @@ async function recordQuizResult(
 
 	const misses = request.wrongAttempts ?? (request.isRetry ? 1 : 0);
 	const score = answerScore(result, misses);
+	const isReviewHit =
+		result === 'correct' &&
+		misses === 0 &&
+		!isFirstResult &&
+		isDueReview(currentReview as Review, now);
 	const nextReview =
 		result === 'pass'
 			? applyPassToReview(currentReview as Review, currentExample._id, now)
@@ -676,7 +697,7 @@ async function recordQuizResult(
 
 	request.onUserUpdated?.(updatedUser);
 
-	return buildSolvedFeedback(
+	const feedback = buildSolvedFeedback(
 		result,
 		savedReview,
 		correctAnswerText,
@@ -684,6 +705,11 @@ async function recordQuizResult(
 		getEnglishPronunciationIpa(currentVoca, currentExample),
 		synonym
 	);
+	return {
+		...feedback,
+		...(isReviewHit ? { isReviewHit } : {}),
+		...(isFirstResult ? {} : { isReview: true })
+	};
 }
 
 /** The synonym of the voca the answer is a form of, or null; English targets only. */

@@ -1,15 +1,15 @@
 import mongoose from 'mongoose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { aggregateMock, distinctMock, updateUserMock, writeReviewMock } = vi.hoisted(() => ({
+const { aggregateMock, findMock, updateUserMock, writeReviewMock } = vi.hoisted(() => ({
 	aggregateMock: vi.fn(),
-	distinctMock: vi.fn(),
+	findMock: vi.fn(),
 	updateUserMock: vi.fn(),
 	writeReviewMock: vi.fn()
 }));
 
 vi.mock('$lib/models/review.model', () => ({
-	default: { aggregate: aggregateMock, distinct: distinctMock, findOneAndUpdate: writeReviewMock }
+	default: { aggregate: aggregateMock, find: findMock, findOneAndUpdate: writeReviewMock }
 }));
 vi.mock('$lib/models/user.model', () => ({ default: { updateOne: updateUserMock } }));
 
@@ -19,7 +19,7 @@ import {
 	countStudiedVocasByUser,
 	countVocasFirstReviewedSince,
 	findDueReviewGroupsByUser,
-	findReviewedVocaIdsByUserDirection,
+	findReviewedVocasByUserDirection,
 	getReviewSummary,
 	upsertReview
 } from '$lib/repositories/review.repository';
@@ -217,16 +217,14 @@ describe('review.repository', () => {
 		expect(pipeline[1].$group._id).toBe('$vocaId');
 		expect(pipeline[2].$group.todayStudiedCount).toEqual({ $sum: '$todayStudied' });
 	});
-	it('loads reviewed voca ids for one quiz direction', async () => {
-		distinctMock.mockResolvedValue(['voca-1', 'voca-2']);
+	it('loads reviewed vocas with their stage for one quiz direction', async () => {
+		const reviewed = [{ vocaId: 'voca-1', reviewStage: 4 }];
+		findMock.mockReturnValue({ select: () => ({ lean: async () => reviewed }) });
 
-		await expect(findReviewedVocaIdsByUserDirection('user-1', 'promptLang', 'ko')).resolves.toEqual(
-			['voca-1', 'voca-2']
+		await expect(findReviewedVocasByUserDirection('user-1', 'promptLang', 'ko')).resolves.toEqual(
+			reviewed
 		);
-		expect(distinctMock).toHaveBeenCalledWith('vocaId', {
-			userId: 'user-1',
-			promptLang: 'ko'
-		});
+		expect(findMock).toHaveBeenCalledWith({ userId: 'user-1', promptLang: 'ko' });
 	});
 
 	it('counts distinct vocas by their first review time', async () => {

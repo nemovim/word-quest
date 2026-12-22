@@ -49,7 +49,8 @@ function mockBaseReads() {
 	vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
 	vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(makeReview());
 	vi.spyOn(ReviewRepository, 'findReviewVocaIdsByUser').mockResolvedValue(['voca-1']);
-	vi.spyOn(ReviewRepository, 'findReviewedVocaIdsByUserDirection').mockResolvedValue([]);
+	vi.spyOn(ReviewRepository, 'findReviewedVocasByUserDirection').mockResolvedValue([]);
+	vi.spyOn(VocaRepository, 'findHeldWords').mockResolvedValue([]);
 	vi.spyOn(QuizReportRepository, 'findPendingReportedVocaIds').mockResolvedValue([]);
 	vi.spyOn(QuizReportRepository, 'hasPendingReportForVoca').mockResolvedValue(false);
 	vi.spyOn(ReviewRepository, 'upsertReview').mockImplementation(async (review) =>
@@ -355,7 +356,7 @@ describe('quiz.usecase', () => {
 		expect(result.encounters).toHaveLength(9);
 		expect(result.encounters.every((encounter) => !encounter.isNew)).toBe(true);
 		expect(findCandidatesSpy).toHaveBeenCalledOnce();
-		expect(ReviewRepository.findReviewedVocaIdsByUserDirection).toHaveBeenCalledOnce();
+		expect(ReviewRepository.findReviewedVocasByUserDirection).toHaveBeenCalledOnce();
 	});
 
 	it('fills missing review slots with new words', async () => {
@@ -366,9 +367,7 @@ describe('quiz.usecase', () => {
 			reviewed,
 			new: []
 		});
-		vi.mocked(ReviewRepository.findReviewedVocaIdsByUserDirection).mockResolvedValue(
-			reviewed.map(({ vocaId }) => vocaId)
-		);
+		vi.mocked(ReviewRepository.findReviewedVocasByUserDirection).mockResolvedValue(reviewed);
 		vi.mocked(VocaRepository.findVocaByIds).mockResolvedValue(
 			reviewed.map(({ vocaId }) => makeVoca({ _id: vocaId }))
 		);
@@ -501,8 +500,8 @@ describe('quiz.usecase', () => {
 			reviewed: [],
 			new: []
 		});
-		vi.mocked(ReviewRepository.findReviewedVocaIdsByUserDirection).mockResolvedValue([
-			'voca-reviewed'
+		vi.mocked(ReviewRepository.findReviewedVocasByUserDirection).mockResolvedValue([
+			{ vocaId: 'voca-reviewed', reviewStage: 4 }
 		]);
 		const findCandidatesSpy = vi
 			.spyOn(QuizCardRepository, 'findNewQuizCandidates')
@@ -512,6 +511,27 @@ describe('quiz.usecase', () => {
 
 		expect(findCandidatesSpy).toHaveBeenCalledWith(
 			expect.objectContaining({ excludedVocaIds: ['voca-reviewed'] })
+		);
+	});
+
+	it('keeps held words and words under review out of the new candidates', async () => {
+		vi.spyOn(ReviewRepository, 'findDueReviewGroupsByUser').mockResolvedValue({
+			reviewed: [makeReview({ reviewStage: 5, correctCount: 1 })],
+			new: []
+		});
+		vi.spyOn(QuizCardRepository, 'findQuizCardsByVocaIds').mockResolvedValue([makeQuizCard()]);
+		vi.spyOn(VocaRepository, 'findVocaByIds').mockResolvedValue([
+			makeVoca({ normalizedTargetText: 'now' })
+		]);
+		vi.mocked(VocaRepository.findHeldWords).mockResolvedValue(['today']);
+		const findCandidatesSpy = vi
+			.spyOn(QuizCardRepository, 'findNewQuizCandidates')
+			.mockResolvedValue([]);
+
+		await loadQuizPage(baseRequest.user);
+
+		expect(findCandidatesSpy).toHaveBeenCalledWith(
+			expect.objectContaining({ excludedWords: ['today', 'now'] })
 		);
 	});
 
@@ -594,6 +614,19 @@ describe('quiz.usecase', () => {
 			expect.any(Date)
 		);
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
+		['a due review on the first try', { correctCount: 2 }, false, true],
+		['a retry', { correctCount: 2 }, true, undefined],
+		['a new word', {}, false, undefined],
+		['a review that is not due yet', { correctCount: 2, dueAt: '2999-01-01' }, false, undefined]
+	])('marks the review hit for %s', async (_name, review, isRetry, expected) => {
+		vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(makeReview(review));
+		const result = await checkQuizAnswer({ ...baseRequest, answerText: 'apple', isRetry });
+		expect(result).toMatchObject({ status: 'correct' });
+		expect(Reflect.get(result, 'isReviewHit')).toBe(expected);
+		expect(Reflect.get(result, 'isReview')).toBe('correctCount' in review ? true : undefined);
 	});
 
 	it('advances an existing review when corrected on retry', async () => {

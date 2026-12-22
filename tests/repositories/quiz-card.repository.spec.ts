@@ -77,6 +77,7 @@ describe('quiz-card.repository', () => {
 		const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0.5);
 		const fractional = makeVoca({
 			_id: 'voca-fractional',
+			normalizedTargetText: 'voca-fractional',
 			difficultyLevel: 3.93,
 			utilityScore: 5,
 			originKey: 'easy-1'
@@ -88,12 +89,14 @@ describe('quiz-card.repository', () => {
 					fractional,
 					makeVoca({
 						_id: 'voca-easy-2',
+						normalizedTargetText: 'voca-easy-2',
 						difficultyLevel: 4,
 						utilityScore: 4,
 						originKey: 'easy-2'
 					}),
 					makeVoca({
 						_id: 'voca-fallback',
+						normalizedTargetText: 'voca-fallback',
 						difficultyLevel: 4,
 						utilityScore: 4,
 						originKey: 'easy-3'
@@ -191,6 +194,38 @@ describe('quiz-card.repository', () => {
 		);
 	});
 
+	it('offers one entry per English word and skips held words and learned meanings', async () => {
+		const vocas = [
+			makeVoca({ _id: 'now-1', normalizedTargetText: 'now', utilityScore: 4.8 }),
+			makeVoca({ _id: 'now-2', normalizedTargetText: 'now', utilityScore: 4.7 }),
+			makeVoca({ _id: 'eat', normalizedTargetText: 'eat', utilityScore: 4.6 })
+		];
+		vocaFindMock.mockImplementation((filter) =>
+			filter._id?.$in
+				? { lean: async () => vocas.filter(({ _id }) => filter._id.$in.includes(_id)) }
+				: { sort: () => ({ limit: () => ({ select: () => ({ lean: async () => vocas }) }) }) }
+		);
+		quizCardFindMock.mockImplementation(({ vocaId: { $in: ids } }) => ({
+			select: () => ({ lean: async () => ids.map((vocaId: string) => ({ vocaId })) }),
+			lean: async () => ids.map((vocaId: string) => makeQuizCard({ vocaId }))
+		}));
+
+		const candidates = await findNewQuizCandidates({
+			currentLevel: 3,
+			difficultyBands: [3],
+			excludedVocaIds: [],
+			excludedWords: ['today'],
+			limit: 9
+		});
+
+		expect(candidates.map(({ voca }) => voca._id).sort()).toEqual(['eat', 'now-1']);
+		expect(vocaFindMock).toHaveBeenCalledWith(
+			expect.objectContaining({
+				normalizedTargetText: { $nin: ['today'] }
+			})
+		);
+	});
+
 	it('does not query the database when no new cards are requested', async () => {
 		await expect(
 			findNewQuizCandidates({
@@ -207,6 +242,7 @@ describe('quiz-card.repository', () => {
 	it('fills a specialty goal from its parent before using general vocabulary', async () => {
 		const statistics = makeVoca({
 			_id: 'statistics',
+			normalizedTargetText: 'statistics',
 			difficultyLevel: 5,
 			utilityScore: 2.2,
 			learningTags: ['statistics', 'academic'],
@@ -214,11 +250,17 @@ describe('quiz-card.repository', () => {
 		});
 		const academic = makeVoca({
 			_id: 'academic',
+			normalizedTargetText: 'academic',
 			difficultyLevel: 5,
 			utilityScore: 2.4,
 			learningTags: ['academic']
 		});
-		const general = makeVoca({ _id: 'general', difficultyLevel: 5, utilityScore: 4.5 });
+		const general = makeVoca({
+			_id: 'general',
+			normalizedTargetText: 'general',
+			difficultyLevel: 5,
+			utilityScore: 4.5
+		});
 		const vocas = [statistics, academic, general];
 		vocaFindMock.mockImplementation((filter) => {
 			if (filter._id?.$in) {

@@ -17,6 +17,7 @@ vi.mock('$lib/models/voca.model', () => ({
 
 import {
 	buildTargetTextSearch,
+	findHeldWords,
 	findPermanentlyExcludedVocaIds,
 	findVocasBySourceText,
 	normalizeSourceText,
@@ -45,6 +46,20 @@ describe('voca.repository', () => {
 				{ scoreEvaluationDeferred: true }
 			]
 		});
+	});
+
+	it('holds back words until their learned entry is settled', async () => {
+		distinctMock.mockResolvedValueOnce(['now']);
+		expect(
+			await findHeldWords([
+				{ vocaId: 'now', reviewStage: 4 },
+				{ vocaId: 'chance', reviewStage: 5 }
+			])
+		).toEqual(['now']);
+		expect(distinctMock).toHaveBeenCalledWith('normalizedTargetText', { _id: { $in: ['now'] } });
+		distinctMock.mockClear();
+		expect(await findHeldWords([{ vocaId: 'chance', reviewStage: 5 }])).toEqual([]);
+		expect(distinctMock).not.toHaveBeenCalled();
 	});
 
 	it('limits exclusion checks to the supplied words', async () => {
