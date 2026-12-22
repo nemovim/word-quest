@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Moon from '@lucide/svelte/icons/moon';
 	import { onMount, onDestroy } from 'svelte';
 
 	import DungeonStatus from './DungeonStatus.svelte';
@@ -13,18 +14,21 @@
 
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { splitQuizTemplate } from '$lib/shared/utils/answer.util';
-
+	import FilledSentence from '$lib/components/FilledSentence.svelte';
+	import { incomingDamage } from '$lib/shared/utils/game.util';
+	import { formatCountdown } from '$lib/shared/utils/general.util';
+	import { displayLevel, formatLevel } from '$lib/shared/utils/level.util';
 	let {
 		pageData,
 		game
 	}: {
-		pageData: QuizPageData;
+		pageData: QuizPageData & { level: number };
 		game: {
 			revision: number;
 			serverNow: number;
 			player?: PlayerHealth;
 			attack: number;
+			armor: { defense: number };
 			comboRate: number;
 			comboCount: number;
 			gold: number;
@@ -46,20 +50,47 @@
 	let now = $state(Date.now());
 	let serverClockOffset = 0;
 	const player = $derived(combat?.player ?? game.player);
-	const exhausted = $derived(player?.hp === 0);
+	let practice = $state(false);
+	const exhausted = $derived(player?.hp === 0 && !practice);
+	let level = $derived(pageData.level);
+	let levelDelta = $state(0);
+	let deltaTimer: ReturnType<typeof setTimeout> | undefined;
+
+	function updateLevel(next: number) {
+		clearTimeout(deltaTimer);
+		levelDelta = displayLevel(next) - displayLevel(level);
+		level = next;
+		if (levelDelta && alive) {
+			deltaTimer = setTimeout(() => (levelDelta = 0), 2000);
+		}
+	}
+	async function resumeBattle() {
+		if (isSubmitting || loading) return;
+		isSubmitting = true;
+		try {
+			applyCombat(await postQuiz<CombatUpdate>('/api/quiz/batch', { start: true }));
+			practice = false;
+			if (!currentEncounter || result?.status === 'pass' || finalAnswer)
+				await moveToNextEncounter();
+		} catch {
+			errorMessage = '탐험을 다시 시작하지 못했어요. 잠시 후 다시 시도해 주세요.';
+		} finally {
+			isSubmitting = false;
+		}
+	}
+
 	const recoverySeconds = $derived(Math.max(0, Math.ceil(((player?.recoverAt ?? 0) - now) / 1000)));
 	let pollTimer: ReturnType<typeof setTimeout> | undefined;
 	let alive = true;
 	let turnId = $state('');
 	let lastCheckActionId: string | undefined;
+	let pendingAttempt: { key: string; id: string } | undefined;
 	let currentEncounter = $state<QuizEncounter | null>(null);
 	let result = $state<QuizResult | null>(null);
-	const answerParts = $derived(
-		currentEncounter ? splitQuizTemplate(currentEncounter.answerTemplate) : null
-	);
 	const finalAnswer = $derived(result?.correctAnswer ?? '');
 	let isSubmitting = $state(false);
 	let errorMessage = $state('');
+	let needsRefresh = $state(false);
 	// An exact or plain wrong check returns quickly; a slow one is an AI synonym verdict.
 	const SLOW_CHECK = { message: '비슷한 뜻의 단어인지 AI에게 확인하는 중이에요…', afterMs: 600 };
 	const SLOW_REVIEW = { message: '이 답안이 문맥에 맞는지 확인하는 중이에요…', afterMs: 0 };
@@ -100,6 +131,7 @@
 	});
 	onDestroy(() => {
 		alive = false;
+		clearTimeout(deltaTimer);
 		clearTimeout(pollTimer);
 	});
 	onMount(() => {
@@ -137,13 +169,14 @@
 		return () => clearInterval(timer);
 	});
 	async function loadMore() {
-		if (loading || player?.hp === 0) return;
+		if (loading || exhausted) return;
 		loading = true;
 		clearTimeout(pollTimer);
 		try {
 			if (!player) applyCombat(await postQuiz<CombatUpdate>('/api/quiz/batch', { start: true }));
 			const next = await postQuiz<QuizPageData>('/api/quiz/batch', {
 				sessionId: player?.id,
+				practice,
 				direction: pageData.directionMode
 			});
 			if (!alive) return;
@@ -169,7 +202,7 @@
 	}
 
 	async function moveToNextEncounter(): Promise<void> {
-		if (player?.hp === 0) return;
+		if (exhausted) return;
 		resetTurn();
 		isRetrying = false;
 		turnId = crypto.randomUUID();
@@ -184,6 +217,8 @@
 	function getBasePayload(encounter: QuizEncounter) {
 		return {
 			sessionId: player?.id,
+			practice,
+			turnId,
 			actionId: turnId,
 			vocaId: encounter.vocaId,
 			quizExampleId: encounter.quizExampleId,
@@ -203,6 +238,9 @@
 		});
 
 		if (!response.ok) {
+			if (response.status === 409) {
+				needsRefresh = true;
+			}
 			const text = await response.text();
 			let message = text;
 			try {
@@ -241,10 +279,13 @@
 	async function checkAnswer(
 		answerText: string,
 		passOnWrong: boolean,
-		review?: QuizAnswerReview
+		review?: QuizAnswerReview,
+		wrongAttempts = 0
 	): Promise<QuizResult> {
-		const actionId = review === 'previous' ? lastCheckActionId : crypto.randomUUID();
-		if (currentEncounter == null || player?.hp === 0 || actionId == null) {
+		const key = JSON.stringify([turnId, answerText, review, wrongAttempts]);
+		if (pendingAttempt?.key !== key) pendingAttempt = { key, id: crypto.randomUUID() };
+		const actionId = review === 'previous' ? lastCheckActionId : pendingAttempt.id;
+		if (currentEncounter == null || exhausted || actionId == null) {
 			throw new Error('풀고 있는 문제가 없습니다.');
 		}
 
@@ -253,21 +294,23 @@
 		return runSubmission(
 			'정답을 확인하지 못했습니다.',
 			async () => {
-				const response = await postQuiz<QuizResult & { combat: CombatUpdate | null }>(
-					'/api/quiz/check',
-					{
-						...getBasePayload(encounter),
-						answerText,
-						passOnWrong,
-						actionId,
-						...(review == null ? {} : { recheck: true }),
-						isRetry: isRetrying
-					}
-				);
+				const response = await postQuiz<
+					QuizResult & { level: number; combat: CombatUpdate | null }
+				>('/api/quiz/check', {
+					...getBasePayload(encounter),
+					answerText,
+					wrongAttempts,
+					passOnWrong,
+					actionId,
+					...(review == null ? {} : { recheck: true }),
+					isRetry: isRetrying
+				});
 				result = response;
 				lastCheckActionId = actionId;
+				pendingAttempt = undefined;
 				if (response.status === 'wrong' && !response.isSynonym) isRetrying = true;
 				if (response.combat) applyCombat(response.combat);
+				updateLevel(response.level);
 				return result;
 			},
 			review == null ? SLOW_CHECK : SLOW_REVIEW
@@ -275,18 +318,21 @@
 	}
 
 	async function passCurrentCard(): Promise<void> {
-		if (currentEncounter == null || player?.hp === 0) {
+		if (currentEncounter == null || exhausted) {
 			return;
 		}
 
 		const encounter = currentEncounter;
 		await runSubmission('문제를 넘기지 못했습니다.', async () => {
-			const response = await postQuiz<SolvedResult & { combat: CombatUpdate }>('/api/quiz/pass', {
+			const response = await postQuiz<
+				SolvedResult & { level: number; combat: CombatUpdate | null }
+			>('/api/quiz/pass', {
 				...getBasePayload(encounter),
 				isRetry: isRetrying
 			});
 			result = response;
-			applyCombat(response.combat);
+			if (response.combat) applyCombat(response.combat);
+			updateLevel(response.level);
 		});
 	}
 
@@ -304,92 +350,207 @@
 	}
 </script>
 
-<DungeonStatus {game} {combat} onUpdate={applyCombat} />
-
-{#if exhausted}
-	<section class="game-card complete exhaustion">
-		<span class="rest-icon" aria-hidden="true">☾</span>
-		<h2>잠시 쉬어 가세요</h2>
-		<p>체력을 모두 사용했어요. 보물상자는 쉬는 동안에도 열 수 있어요.</p>
-		<div class="game-inset recovery" role="status">
-			<span>{recoverySeconds > 0 ? '다음 탐험까지' : '회복 완료'}</span>
-			<strong
-				>{Math.floor(recoverySeconds / 60)}:{String(recoverySeconds % 60).padStart(2, '0')}</strong
+{#snippet levelLabel()}
+	<span aria-live="polite" aria-atomic="true"
+		>내 Lv. {formatLevel(level)}
+		{#if levelDelta}
+			<span class="delta" class:loss={levelDelta < 0}
+				>{levelDelta > 0 ? '+' : '−'}{Math.abs(levelDelta).toFixed(2)}</span
 			>
+		{/if}
+	</span>
+{/snippet}
+
+<div class="session">
+	{#if practice}
+		<div class="game-card spread practice">
+			<strong>{@render levelLabel()}</strong>
+			<small class="caption">일반 학습 · 전투 보상 없음</small>
+			{#if recoverySeconds > 0}<span class="game-pill"
+					>탐험까지 {formatCountdown(recoverySeconds)}</span
+				>
+			{:else}<button class="button" disabled={isSubmitting || loading} onclick={resumeBattle}
+					>탐험 재개</button
+				>{/if}
 		</div>
-		{#if currentEncounter && finalAnswer}
-			<div class="game-inset final-answer">
-				<QuizHeader encounter={currentEncounter} />
-				<span class="game-pill soft final-label">마지막 문제의 정답</span>
-				<strong>{finalAnswer}</strong>
-				{#if result?.pronunciationText}<small class="caption">[{result.pronunciationText}]</small
-					>{/if}
-				{#if result?.pronunciationIpa}<small class="caption"
-						>영어 발음 {result.pronunciationIpa}</small
-					>{/if}
-				{#if answerParts}<p>{answerParts.before}<b>{finalAnswer}</b>{answerParts.after}</p>{/if}
+	{:else}
+		<DungeonStatus
+			showReward={result !== null}
+			{game}
+			{combat}
+			{levelLabel}
+			onUpdate={applyCombat}
+		/>
+	{/if}
+	<div class="study-content">
+		{#if needsRefresh}
+			<div class="notice danger refresh">
+				<span>학습 상태가 바뀌었어요.</span>
+				<button class="button" onclick={() => window.location.reload()}>다시 불러오기</button>
 			</div>
 		{/if}
-		<button class="button" type="button" onclick={() => goto(resolve('/'), { invalidateAll: true })}
-			>{finalAnswer ? '정답 확인 완료 · 대시보드로' : '대시보드로 돌아가기'}</button
-		>
-	</section>
-{:else if currentEncounter == null}
-	<section class="game-card complete">
-		<h2 class="complete-title">
-			{#if loading}<span class="spinner" aria-hidden="true"></span>{/if}
-			{loading ? '다음 단어를 불러오는 중…' : '잠시 숨을 고르세요'}
-		</h2>
-		<p>
-			{errorMessage ||
-				(loading ? '' : '지금 학습할 단어가 없어요. 1분마다 복습할 단어를 확인합니다.')}
-		</p>
-		<div class="complete-actions">
-			<a class="button secondary" href={resolve('/')} data-sveltekit-preload-data="off">
-				학습 기록 보기
-			</a>
-			<button type="button" class="button" disabled={loading} aria-busy={loading} onclick={loadMore}
-				>다시 확인</button
-			>
-		</div>
-	</section>
-{:else}
-	<section class="quiz-page">
-		<QuizHeader encounter={currentEncounter} />
 
-		{#key turnId}
-			<QuizPrompt
-				encounter={currentEncounter}
-				{wrongResult}
-				isSolved={solvedResult != null}
-				solvedAnswer={solvedResult?.correctAnswer ?? ''}
-				{isSubmitting}
-				{errorMessage}
-				{pendingMessage}
-				onCheck={checkAnswer}
-				onPass={passCurrentCard}
-				onReport={reportCurrentEncounter}
-			/>
-		{/key}
+		{#if exhausted}
+			<section class="game-card stack exhaustion">
+				<Moon size={40} aria-hidden="true" />
+				<h2>{recoverySeconds ? '탐험을 잠시 쉬어요' : '탐험 준비 완료'}</h2>
+				<p>일반 학습에서도 레벨과 복습 기록이 반영돼요.</p>
+				<div class="game-inset recovery" role="status">
+					<span>{recoverySeconds > 0 ? '다음 탐험까지' : '회복 완료'}</span>
+					{#if recoverySeconds > 0}<strong>{formatCountdown(recoverySeconds)}</strong>{/if}
+				</div>
+				{#if currentEncounter && finalAnswer}
+					<div class="game-inset stack final-answer">
+						<QuizHeader encounter={currentEncounter} />
+						<span class="game-pill soft final-label">마지막 문제의 정답</span>
+						<strong>{finalAnswer}</strong>
+						{#if result?.pronunciationText}<small class="caption"
+								>[{result.pronunciationText}]</small
+							>{/if}
+						{#if result?.pronunciationIpa}<small class="caption"
+								>영어 발음 {result.pronunciationIpa}</small
+							>{/if}
+						<p>
+							<FilledSentence template={currentEncounter.answerTemplate} fillText={finalAnswer} />
+						</p>
+					</div>
+				{/if}
+				{#if errorMessage}<p class="notice danger" role="alert">{errorMessage}</p>{/if}
+				<div class="actions">
+					<button
+						class="button secondary"
+						type="button"
+						onclick={() => goto(resolve('/'), { invalidateAll: true })}>홈으로</button
+					>
+					{#if recoverySeconds > 0}<button
+							class="button"
+							disabled={isSubmitting}
+							onclick={async () => {
+								practice = true;
+								if (!currentEncounter) remainingQueue = [...pageData.encounters];
+								await moveToNextEncounter();
+							}}>일반 학습 계속</button
+						>
+					{:else}<button class="button" disabled={isSubmitting} onclick={resumeBattle}
+							>탐험 재개</button
+						>{/if}
+				</div>
+			</section>
+		{:else if currentEncounter == null}
+			<section class="game-card stack">
+				<h2 class="complete-title">
+					{#if loading}<span class="spinner" aria-hidden="true"></span>{/if}
+					{loading
+						? '다음 단어를 불러오는 중…'
+						: errorMessage
+							? '문제를 불러오지 못했어요'
+							: '지금은 복습할 단어가 없어요'}
+				</h2>
+				{#if errorMessage}
+					<p class="notice danger" role="alert">{errorMessage}</p>
+				{:else if !loading}
+					<p class="caption">복습할 때가 된 단어를 1분마다 확인하고 있어요.</p>
+				{/if}
+				<div class="actions">
+					<a class="button secondary" href={resolve('/add')}>단어 추가</a>
+					<button
+						type="button"
+						class="button"
+						disabled={loading}
+						aria-busy={loading}
+						onclick={loadMore}>다시 확인</button
+					>
+				</div>
+			</section>
+		{:else}
+			<section class="quiz-page">
+				<QuizHeader encounter={currentEncounter} />
 
-		{#if solvedResult != null}
-			<QuizSolvedPanel {solvedResult} onNext={moveToNextEncounter} />
+				{#key turnId}
+					<QuizPrompt
+						passDamage={practice
+							? 0
+							: Math.min(
+									player?.hp ?? 0,
+									incomingDamage(
+										currentEncounter.difficultyLevel,
+										(combat?.battle ?? game.battle).boss,
+										game.armor.defense
+									)
+								)}
+						encounter={currentEncounter}
+						{wrongResult}
+						isSolved={solvedResult != null}
+						solvedAnswer={solvedResult?.correctAnswer ?? ''}
+						{isSubmitting}
+						{errorMessage}
+						{pendingMessage}
+						onCheck={checkAnswer}
+						onPass={passCurrentCard}
+						onReport={reportCurrentEncounter}
+					/>
+				{/key}
+
+				{#if solvedResult != null}
+					<QuizSolvedPanel {solvedResult} onNext={moveToNextEncounter} />
+				{/if}
+			</section>
 		{/if}
-	</section>
-{/if}
+	</div>
+</div>
 
 <style>
+	@media (max-height: 600px) {
+		.study-content .quiz-page {
+			gap: var(--spacing-2);
+		}
+		.quiz-page:has(:global(.wrong-answer)) > :global(header) {
+			display: none;
+		}
+	}
+	.study-content {
+		min-width: 0;
+	}
+	@media (min-width: 52rem), (min-width: 42.01rem) and (max-height: 500px) {
+		.session {
+			display: grid;
+			align-items: start;
+			grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+			gap: var(--spacing-4);
+		}
+		.study-content .quiz-page,
+		.study-content > section.game-card {
+			margin-top: 0;
+		}
+	}
+	.delta {
+		background: var(--surface);
+		padding: 0 var(--spacing-1);
+		border-radius: var(--radius-sm);
+		color: var(--success-strong);
+		margin-inline-start: var(--spacing-1);
+	}
+	.delta.loss {
+		color: var(--danger);
+	}
+	.practice {
+		padding: var(--spacing-3) var(--spacing-4);
+	}
+	.practice strong {
+		color: var(--primary);
+	}
+	.refresh {
+		justify-content: space-between;
+		margin-bottom: var(--spacing-3);
+	}
 	.quiz-page {
 		display: grid;
 		gap: var(--spacing-3);
 		margin-top: var(--spacing-3);
 	}
 
-	.complete {
-		display: grid;
-		gap: var(--spacing-4);
-		margin-top: var(--spacing-4);
-		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
+	.study-content > section.game-card {
+		margin-top: var(--spacing-3);
 	}
 
 	.complete-title {
@@ -398,42 +559,32 @@
 		gap: var(--spacing-2);
 	}
 
-	.complete-actions {
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: flex-end;
-		gap: var(--spacing-3);
-	}
-
 	.exhaustion {
 		justify-items: center;
+		color: var(--primary);
 		text-align: center;
 	}
 
-	.rest-icon {
-		font-size: 2.5rem;
-		color: var(--primary);
+	.exhaustion > :is(h2, p) {
+		color: var(--text);
 	}
 
 	.recovery {
 		display: grid;
-		gap: var(--spacing-1);
-		padding: var(--spacing-4) var(--spacing-8);
-		color: var(--primary-strong);
-		font-weight: var(--weight-bold);
+		padding: var(--spacing-3) var(--spacing-8);
+		font-size: var(--text-sm);
 	}
 
 	.recovery strong {
-		font-size: var(--text-3xl);
-		font-weight: var(--weight-heavy);
+		font-size: var(--text-2xl);
 		font-variant-numeric: tabular-nums;
 	}
 
 	.final-answer {
-		display: grid;
-		gap: var(--spacing-2);
+		--stack-gap: var(--spacing-2);
 		width: 100%;
 		padding: var(--spacing-4);
+		color: var(--text);
 		text-align: left;
 	}
 
@@ -443,6 +594,12 @@
 
 	.final-answer > strong {
 		font-size: var(--text-2xl);
-		color: var(--primary);
+	}
+
+	@media (max-width: 42rem) {
+		.quiz-page {
+			gap: var(--spacing-2);
+			margin-top: var(--spacing-2);
+		}
 	}
 </style>

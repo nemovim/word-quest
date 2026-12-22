@@ -1,4 +1,9 @@
 <script lang="ts">
+	import ChartColumn from '@lucide/svelte/icons/chart-column';
+	import Hammer from '@lucide/svelte/icons/hammer';
+	import House from '@lucide/svelte/icons/house';
+	import Swords from '@lucide/svelte/icons/swords';
+	import Wrench from '@lucide/svelte/icons/wrench';
 	import { onMount } from 'svelte';
 
 	import { beforeNavigate } from '$app/navigation';
@@ -11,12 +16,41 @@
 	const isSignIn = $derived(page.url.pathname === '/signin');
 
 	const links = [
-		{ href: '/', label: '모험 기록' },
-		{ href: '/quiz', label: '던전 학습' }
+		{ href: '/', label: '홈', icon: House },
+		{ href: '/quiz', label: '던전', icon: Swords },
+		{ href: '/forge', label: '대장간', icon: Hammer },
+		{ href: '/records', label: '기록', icon: ChartColumn }
 	] as const;
 	const isAdmin = $derived(page.data.isAdmin === true);
 
 	onMount(listenForPwaInstall);
+	let keyboardOpen = $state(false);
+	onMount(() => {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		let restingHeight = window.innerHeight;
+		function updateKeyboard() {
+			if (!document.activeElement?.matches('input,textarea')) restingHeight = window.innerHeight;
+			keyboardOpen =
+				!!viewport &&
+				(Math.max(restingHeight, window.innerHeight) - viewport.height > 120 ||
+					viewport.height < 460) &&
+				viewport.scale === 1 &&
+				document.activeElement?.matches('input,textarea') === true;
+		}
+		// Removing a focused answer field fires focusout during Svelte's DOM update.
+		function scheduleKeyboardUpdate() {
+			queueMicrotask(updateKeyboard);
+		}
+		viewport.addEventListener('resize', updateKeyboard);
+		document.addEventListener('focusin', scheduleKeyboardUpdate);
+		document.addEventListener('focusout', scheduleKeyboardUpdate);
+		return () => {
+			viewport.removeEventListener('resize', updateKeyboard);
+			document.removeEventListener('focusin', scheduleKeyboardUpdate);
+			document.removeEventListener('focusout', scheduleKeyboardUpdate);
+		};
+	});
 
 	beforeNavigate((navigation) => {
 		if (!navigator.onLine && navigation.to != null && !navigation.willUnload) {
@@ -46,32 +80,28 @@
 {/if}
 
 {#if !isSignIn}
-	<header>
+	<header class:study={page.url.pathname === '/quiz'}>
 		<a href={resolve('/')} aria-label="워드 퀘스트 홈" data-sveltekit-preload-data="off">
 			<strong class="wordmark">wordquest<span aria-hidden="true">.</span></strong>
 		</a>
-		<nav aria-label="주요 메뉴">
+		<nav class="segmented" class:keyboardOpen aria-label="주요 메뉴">
 			{#each links as link (link.href)}
 				<a
 					href={resolve(link.href)}
-					data-sveltekit-preload-data={link.href === '/' ? 'off' : undefined}
+					data-sveltekit-preload-data="off"
 					aria-current={page.url.pathname === link.href ? 'page' : undefined}
 				>
-					{link.label}
+					<link.icon size={18} aria-hidden="true" />{link.label}
 				</a>
 			{/each}
 			{#if isAdmin}
 				<a
 					href={resolve('/admin/reports')}
-					aria-current={page.url.pathname.startsWith('/admin/reports') ? 'page' : undefined}
+					data-sveltekit-preload-data="off"
+					aria-current={page.url.pathname.startsWith('/admin') ? 'page' : undefined}
 				>
-					신고 관리
+					<Wrench size={18} aria-hidden="true" />관리
 				</a>
-				<a
-					href={resolve('/admin/examples')}
-					aria-current={page.url.pathname.startsWith('/admin/examples') ? 'page' : undefined}
-					>보류 예문</a
-				>
 			{/if}
 		</nav>
 	</header>
@@ -98,33 +128,8 @@
 	}
 
 	nav {
-		display: flex;
-		flex-wrap: wrap;
-		gap: var(--spacing-1);
-		padding: var(--spacing-1);
-		border-radius: var(--radius-pill);
 		background: var(--surface);
 		box-shadow: var(--surface-shadow);
-	}
-
-	nav a {
-		padding: 0.45rem 1rem;
-		border-radius: var(--radius-pill);
-		font-size: var(--text-sm);
-		font-weight: var(--weight-bold);
-		color: var(--text-soft);
-		transition:
-			background-color 0.15s,
-			color 0.15s;
-	}
-
-	nav a:hover {
-		color: var(--primary);
-	}
-
-	nav a[aria-current='page'] {
-		color: var(--surface);
-		background: var(--primary);
 	}
 
 	main {
@@ -132,7 +137,7 @@
 	}
 
 	main.study {
-		max-width: 46rem;
+		margin-bottom: 0;
 	}
 
 	main[data-auth='true'] {
@@ -175,18 +180,49 @@
 		}
 	}
 
+	@media (min-width: 42.01rem) and (max-height: 500px) {
+		header.study {
+			padding-block: 0;
+		}
+	}
 	@media (max-width: 42rem) {
+		header.study {
+			padding: 0;
+		}
+		header.study > a {
+			display: none;
+		}
+		main.study:not([data-auth]) {
+			padding-bottom: calc(4.5rem + env(safe-area-inset-bottom));
+		}
+		main:not([data-auth]) {
+			padding-bottom: calc(7rem + env(safe-area-inset-bottom));
+		}
 		nav {
-			flex: 1 1 auto;
+			position: fixed;
+			bottom: 0;
+			left: 0;
+			right: 0;
+			z-index: 8;
+			border-radius: var(--radius-md) var(--radius-md) 0 0;
+			padding-bottom: calc(var(--spacing-2) + env(safe-area-inset-bottom));
 		}
 
-		nav a {
-			flex: 1 0 auto;
-			padding-inline: var(--spacing-3);
-			text-align: center;
+		nav > a {
+			flex-direction: column;
+			gap: 0.1rem;
+			min-height: 3.1rem;
+			border-radius: var(--radius-sm);
+			padding-inline: 0;
+			font-size: var(--text-xs);
 		}
 	}
 
+	@media (max-width: 42rem) {
+		nav.keyboardOpen {
+			display: none;
+		}
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.navigation-loading::after {
 			animation: none;

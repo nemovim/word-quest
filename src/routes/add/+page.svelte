@@ -10,6 +10,7 @@
 
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 
 	let { data, form }: { data: PageData; form: ActionData } = $props();
@@ -31,6 +32,11 @@
 		form?.options != null && !(form.success === false && form.step === 'search')
 	);
 
+	function startDirectAdd(): void {
+		directSearchText = context.sourceText;
+		isDirectAdding = true;
+	}
+
 	function resetToSearch(): void {
 		isDirectAdding = false;
 		directSearchText = '';
@@ -38,19 +44,15 @@
 	}
 </script>
 
-<header>
-	<h1>단어 추가</h1>
-	<p>한국어나 영어 단어로 검색하고, 원하는 뜻과 예문을 골라 저장해요.</p>
-	<span class="game-pill"
-		>지금까지 예문이 추가된 단어 {data.vocaWithExamplesCount.toLocaleString()}개</span
-	>
-</header>
+<div class="page">
+	<PageHeader title="단어 추가" description="단어를 찾아 원하는 뜻과 예문을 고르면 돼요.">
+		<span class="game-pill">예문이 있는 단어 {data.vocaWithExamplesCount.toLocaleString()}개</span>
+	</PageHeader>
 
-<section>
 	{#if createdResult}
 		<AddCreatedPanel
 			{context}
-			createdVocaId={createdResult.createdVoca._id}
+			createdVoca={createdResult.createdVoca}
 			queuedForReview={createdResult.queuedForReview}
 			wasAlreadyRegistered={createdResult.wasAlreadyRegistered}
 			isAlreadyLearning={createdResult.isAlreadyLearning}
@@ -90,109 +92,8 @@
 				options={form?.options ?? null}
 				selectedVocaId={form?.selectedVocaId}
 				error={form?.step === 'search' ? form.error : undefined}
+				onDirectAdd={canDirectAdd ? startDirectAdd : undefined}
 			/>
-			{#if canDirectAdd}
-				<div class="direct-add-action">
-					<button
-						type="button"
-						class="button secondary"
-						onclick={() => {
-							directSearchText = context.sourceText;
-							isDirectAdding = true;
-						}}
-					>
-						원하는 뜻이 없나요? 직접 추가하기
-					</button>
-				</div>
-			{/if}
 		{/if}
 	{/if}
-</section>
-
-<style>
-	header {
-		margin-bottom: var(--spacing-8);
-	}
-
-	header :is(h1, p) {
-		margin: var(--spacing-1) 0;
-	}
-
-	header p {
-		color: var(--text-soft);
-		margin-bottom: var(--spacing-3);
-	}
-
-	section,
-	:global(.add-card),
-	:global(.add-form),
-	:global(.add-list),
-	:global(.add-copy) {
-		display: grid;
-		gap: var(--spacing-4);
-	}
-
-	.direct-add-action {
-		display: flex;
-		justify-content: flex-end;
-	}
-
-	:global(.add-card) {
-		padding-block: var(--spacing-6);
-		padding-inline: clamp(var(--spacing-4), 4vw, var(--spacing-8));
-	}
-
-	:global(.add-error) {
-		padding-block: var(--spacing-3);
-		padding-inline: var(--spacing-4);
-		border: 1px solid color-mix(in oklch, var(--danger) 45%, transparent);
-		border-radius: var(--radius-md);
-		background: var(--danger-soft);
-		color: var(--danger);
-		font-weight: var(--weight-bold);
-	}
-
-	:global(.add-choice) {
-		display: grid;
-		grid-template-columns: auto 1fr;
-		gap: var(--spacing-3);
-		padding-block: var(--spacing-3);
-		padding-inline: var(--spacing-4);
-		transition:
-			border-color 0.15s,
-			background-color 0.15s;
-	}
-
-	:global(.add-choice:has(:checked)) {
-		border-color: var(--primary);
-		background: var(--surface-deep);
-	}
-
-	:global(.add-choice > input) {
-		width: 1.1rem;
-		height: 1.1rem;
-		margin-top: var(--spacing-1);
-	}
-
-	:global(.add-highlight),
-	:global(.add-blank) {
-		border-radius: var(--radius-xs);
-		background: var(--primary-soft);
-	}
-
-	:global(.add-highlight) {
-		padding-inline: var(--spacing-1);
-		font-weight: var(--weight-bold);
-	}
-
-	:global(.add-blank) {
-		display: inline-block;
-		width: 7rem;
-		height: 1em;
-		vertical-align: -0.08em;
-	}
-
-	:global(.add-hint) {
-		color: var(--text-soft);
-	}
-</style>
+</div>

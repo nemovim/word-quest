@@ -1,14 +1,15 @@
 <script lang="ts">
 	import AddHiddenInputs from './AddHiddenInputs.svelte';
+	import AddVocaSummary from './AddVocaSummary.svelte';
 
-	import type { AddContextValues } from '../add-view';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { AddContextValues, AddVocaSummary as AddVocaSummaryData } from '../add-view';
 
 	import { enhance } from '$app/forms';
+	import { submitWithBusy } from '$lib/shared/utils/form.util';
 
 	let {
 		context,
-		createdVocaId,
+		createdVoca,
 		queuedForReview,
 		wasAlreadyRegistered,
 		isAlreadyLearning,
@@ -16,7 +17,7 @@
 		onAddAnother
 	}: {
 		context: AddContextValues;
-		createdVocaId: string;
+		createdVoca: AddVocaSummaryData & { _id: string };
 		queuedForReview: boolean;
 		wasAlreadyRegistered: boolean;
 		isAlreadyLearning: boolean;
@@ -25,60 +26,41 @@
 	} = $props();
 
 	let isSubmitting = $state(false);
-
-	const memorize: SubmitFunction = () => {
-		isSubmitting = true;
-
-		return async ({ update }) => {
-			try {
-				await update();
-			} finally {
-				isSubmitting = false;
-			}
-		};
-	};
 </script>
 
-<section class="game-card add-card">
+<section class="game-card stack">
 	<h2>{wasAlreadyRegistered ? '이미 등록된 단어예요' : '단어를 추가했어요'}</h2>
-	<p>
-		{wasAlreadyRegistered
-			? '예문을 새로 만들지 않고 기존에 저장된 단어를 사용해요.'
-			: '예문 생성과 저장을 성공적으로 마쳤어요.'}
-	</p>
+	{#if wasAlreadyRegistered}<p class="caption">저장되어 있던 단어와 예문을 그대로 사용해요.</p>{/if}
+	<AddVocaSummary voca={createdVoca} showScores />
 
 	{#if error}
-		<aside class="add-error" role="alert">{error}</aside>
+		<p class="notice danger" role="alert">{error}</p>
 	{/if}
 
-	<div aria-busy={isSubmitting}>
+	{#if queuedForReview || isAlreadyLearning}
+		<p class="notice success" role="status">
+			{queuedForReview ? '암기할 단어에 추가했어요.' : '이미 암기 중인 단어예요.'}
+		</p>
+	{/if}
+
+	<div class="actions">
+		<button type="button" class="button secondary" onclick={onAddAnother} disabled={isSubmitting}>
+			다른 단어 추가
+		</button>
 		{#if !queuedForReview && !isAlreadyLearning}
-			<form method="POST" action="?/memorize" aria-busy={isSubmitting} use:enhance={memorize}>
+			<form
+				method="POST"
+				action="?/memorize"
+				aria-busy={isSubmitting}
+				use:enhance={submitWithBusy((busy) => (isSubmitting = busy))}
+			>
 				<AddHiddenInputs {context} />
-				<input name="createdVocaId" type="hidden" value={createdVocaId} />
+				<input name="createdVocaId" type="hidden" value={createdVoca._id} />
 				<input name="wasAlreadyRegistered" type="hidden" value={String(wasAlreadyRegistered)} />
 				<button class="button" type="submit" disabled={isSubmitting}>
 					{isSubmitting ? '추가 중…' : '이 단어 암기하기'}
 				</button>
 			</form>
 		{/if}
-		<button type="button" class="button secondary" onclick={onAddAnother} disabled={isSubmitting}>
-			다른 단어 추가하기
-		</button>
 	</div>
-
-	{#if queuedForReview}
-		<p class="add-hint" aria-live="polite">암기할 단어에 추가했어요.</p>
-		<!-- {:else if isAlreadyLearning}
-		<p class="add-hint">이미 암기 중인 단어예요.</p> -->
-	{/if}
 </section>
-
-<style>
-	section > div {
-		display: flex;
-		align-items: flex-start;
-		flex-wrap: wrap;
-		gap: var(--spacing-3);
-	}
-</style>

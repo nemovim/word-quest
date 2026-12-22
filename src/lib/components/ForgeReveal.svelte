@@ -1,10 +1,9 @@
 <script lang="ts">
 	import Shield from '@lucide/svelte/icons/shield';
 
-	import type { UpgradeKind } from '$lib/shared/utils/game.util';
+	import RevealDialog from './RevealDialog.svelte';
 
 	let {
-		kind = 'attack',
 		label,
 		isArmor,
 		baseChance = 10,
@@ -15,7 +14,6 @@
 		onDismiss
 	}: {
 		baseChance?: number;
-		kind?: UpgradeKind;
 		label: string;
 		isArmor: boolean;
 		phase: 'idle' | 'charging' | 'success' | 'failure' | 'error';
@@ -24,27 +22,15 @@
 		chance: number;
 		onDismiss: () => void;
 	} = $props();
-	let dialog = $state<HTMLDialogElement>();
-	$effect(() => {
-		if (!dialog) return;
-		if (phase !== 'idle' && !dialog.open) dialog.showModal();
-		else if (phase === 'idle' && dialog.open) dialog.close();
-	});
 </script>
 
-<dialog
-	bind:this={dialog}
-	class:charging={phase === 'charging'}
-	class:success={phase === 'success'}
-	class:failure={phase === 'failure' || phase === 'error'}
-	aria-labelledby="forge-reveal-title"
-	oncancel={(event) => {
-		if (phase === 'charging') event.preventDefault();
-		else onDismiss();
-	}}
-	onclose={onDismiss}
->
-	<div class="stage">
+<RevealDialog open={phase !== 'idle'} locked={phase === 'charging'} label="강화 결과" {onDismiss}>
+	<div
+		class="effects"
+		class:charging={phase === 'charging'}
+		class:success={phase === 'success'}
+		class:failure={phase === 'failure' || phase === 'error'}
+	>
 		<div class="aura" aria-hidden="true"></div>
 		<div class="orbit" aria-hidden="true"></div>
 		<div class="particles" aria-hidden="true">
@@ -77,14 +63,12 @@
 			{/if}
 		</div>
 		<div class="copy" aria-live="polite" aria-atomic="true">
-			<span class="level">{label} {kind === 'chance' ? '충전' : '강화'} · +{level}</span>
-			<h2 id="forge-reveal-title">
+			<span class="level">{label} 강화 · +{level}</span>
+			<h2>
 				{phase === 'charging'
 					? '힘을 모으고 있어요…'
 					: phase === 'success'
-						? kind === 'chance'
-							? '성공률 충전 완료!'
-							: '강화 성공!'
+						? '강화 성공!'
 						: phase === 'failure'
 							? '아직, 한 번의 기회가 더'
 							: '결과를 확인하지 못했어요'}
@@ -93,47 +77,22 @@
 			{:else if phase === 'success' && outcome}<div class="gains">
 					<span>{label} <b>{outcome.gain}</b></span>
 				</div>
-				{#if kind !== 'chance'}<p>다음 강화는 기본 성공률 {baseChance}%부터 시작해요.</p>{/if}
+				<p>다음 강화는 기본 성공률 {baseChance}%부터 시작해요.</p>
 			{:else if phase === 'failure'}<p>능력치 유지 · 성공 확률 <b>{chance}%</b></p>
 			{:else if phase === 'error'}<p>화면으로 돌아가 저장된 결과를 확인해 주세요.</p>{/if}
 		</div>
 		{#if phase !== 'charging' && phase !== 'idle'}<button
 				type="button"
-				class="button reward return"
+				class="button return"
 				onclick={onDismiss}>{phase === 'success' ? '좋아, 더 강해졌어!' : '돌아가기'}</button
 			>{/if}
 	</div>
-</dialog>
+</RevealDialog>
 
 <style>
-	dialog {
-		position: fixed;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		max-width: none;
-		max-height: none;
-		margin: 0;
-		padding: 0;
-		border: 0;
-		overflow: auto;
-		color: var(--text);
-		background: radial-gradient(ellipse at 50% 38%, var(--surface), var(--gold-soft) 72%);
-	}
-	dialog::backdrop {
-		background: oklch(0.25 0.06 var(--hue) / 60%);
-		backdrop-filter: blur(8px);
-	}
-	.stage {
-		position: relative;
-		min-height: 100%;
-		display: flex;
-		flex-direction: column;
-		align-items: center;
-		justify-content: center;
-		padding: max(2rem, env(safe-area-inset-top)) 1rem max(2rem, env(safe-area-inset-bottom));
-		overflow: hidden;
-		isolation: isolate;
+	/* Carries the animation state; the shared stage lays the children out. */
+	.effects {
+		display: contents;
 	}
 	.sword {
 		width: clamp(140px, 27vh, 260px);
@@ -192,8 +151,6 @@
 		text-wrap: balance;
 	}
 	p {
-		font-size: 1rem;
-		line-height: 1.6;
 		color: var(--text-soft);
 	}
 	.gains {
@@ -219,8 +176,6 @@
 	}
 	.return {
 		z-index: 1;
-		margin-top: 1.5rem;
-		padding: 0.75rem 1.6rem;
 		animation: gain 0.4s 0.6s both;
 	}
 	.particles {

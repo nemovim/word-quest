@@ -2,12 +2,14 @@
 	import type { QuizEncounter } from '$lib/shared/types/quiz.type';
 	import type { QuizAnswerReview, QuizResult, WrongResult } from '../quiz-result';
 
+	import FilledSentence from '$lib/components/FilledSentence.svelte';
 	import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 	import { QUIZ_REPORT_ISSUES, type QuizReportIssue } from '$lib/shared/types/quiz-report.type';
 	import { splitQuizTemplate } from '$lib/shared/utils/answer.util';
 
 	let {
 		encounter,
+		passDamage,
 		onReport,
 		wrongResult,
 		isSolved,
@@ -19,6 +21,7 @@
 		onPass
 	}: {
 		encounter: QuizEncounter;
+		passDamage: number;
 		onReport: (issues: QuizReportIssue[], details: string) => Promise<void>;
 		wrongResult: WrongResult | null;
 		isSolved: boolean;
@@ -29,12 +32,37 @@
 		onCheck: (
 			answerText: string,
 			passOnWrong: boolean,
-			review?: QuizAnswerReview
+			review?: QuizAnswerReview,
+			misses?: number
 		) => Promise<QuizResult>;
 		onPass: () => Promise<void>;
 	} = $props();
 
 	let answerText = $state('');
+	function showAnswer() {
+		if (
+			!window.matchMedia('(max-width:42rem)').matches ||
+			document.activeElement !== answerInput ||
+			!answerInput ||
+			!actions
+		)
+			return;
+		const viewport = window.visualViewport;
+		const bottom = (viewport?.height ?? innerHeight) + (viewport?.offsetTop ?? 0);
+		const inputTop = answerInput.getBoundingClientRect().top;
+		const nav = document.querySelector('nav')?.getBoundingClientRect();
+		const available = nav?.height ? Math.min(bottom, nav.top) : bottom;
+		const overflow = actions.getBoundingClientRect().bottom + 16 - available;
+		if (overflow > 0) window.scrollBy(0, Math.min(overflow, Math.max(0, inputTop - 32)));
+	}
+	$effect(() => {
+		const viewport = window.visualViewport;
+		if (!viewport) return;
+		const adjust = () => requestAnimationFrame(showAnswer);
+		viewport.addEventListener('resize', adjust);
+		return () => viewport.removeEventListener('resize', adjust);
+	});
+	let actions = $state<HTMLFormElement>();
 	let wrongAttemptCount = $state(0);
 	const maxWrongAttempts = 5;
 	let lastSubmittedAnswer = $state('');
@@ -67,11 +95,6 @@
 	const canReviewPrevious = $derived(
 		wrongResult?.canRecheck === true && lastSubmittedAnswer !== ''
 	);
-	const promptParts = $derived({
-		...splitQuizTemplate(encounter.promptTemplate),
-		text: encounter.promptFillText
-	});
-
 	$effect(() => {
 		if (lastExampleId === encounter.quizExampleId) return;
 		lastExampleId = encounter.quizExampleId;
@@ -85,12 +108,14 @@
 		lastSubmittedAnswer = '';
 		localErrorMessage = '';
 		answerInput?.style.removeProperty('width');
-		void answerInput?.focus();
+		if (!window.matchMedia('(pointer: coarse)').matches)
+			answerInput?.focus({ preventScroll: true });
 	});
 
 	$effect(() => {
 		if (isSubmitting) return;
-		void answerInput?.focus();
+		if (!window.matchMedia('(pointer: coarse)').matches)
+			answerInput?.focus({ preventScroll: true });
 	});
 
 	async function submitAnswer(review?: QuizAnswerReview): Promise<void> {
@@ -108,7 +133,8 @@
 			const result = await onCheck(
 				submittedAnswer,
 				wrongAttemptCount + 1 >= maxWrongAttempts,
-				review
+				review,
+				wrongAttemptCount
 			);
 			if (result.status === 'wrong') {
 				lastSubmittedAnswer = submittedAnswer;
@@ -116,7 +142,7 @@
 				if (!result.isSynonym) wrongAttemptCount += 1;
 			}
 		} catch {
-			if (review === 'new' && answerText === '') answerText = submittedAnswer;
+			if (answerText === '') answerText = submittedAnswer;
 			// parent callback already set the visible error state
 		}
 	}
@@ -146,7 +172,7 @@
 		if (!canReviewPrevious) return;
 		localErrorMessage = '';
 		try {
-			await onCheck(lastSubmittedAnswer, false, 'previous');
+			await onCheck(lastSubmittedAnswer, false, 'previous', Math.max(0, wrongAttemptCount - 1));
 		} catch {
 			// parent callback already set the visible error state
 		}
@@ -158,6 +184,12 @@
 	}
 
 	async function handleAnswerKeydown(event: KeyboardEvent): Promise<void> {
+		if (
+			event.isComposing ||
+			(event.target instanceof HTMLElement && event.target.closest('select,summary,button,a'))
+		)
+			return;
+		if (document.querySelector('dialog[open]')) return;
 		if (!isSolved && event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !isSubmitting) {
 			event.preventDefault();
 			await passAnswer();
@@ -182,7 +214,8 @@
 			return;
 		}
 
-		void answerInput?.focus();
+		if (!window.matchMedia('(pointer: coarse)').matches)
+			answerInput?.focus({ preventScroll: true });
 	}
 
 	async function submitReport(event: SubmitEvent): Promise<void> {
@@ -218,20 +251,19 @@
 
 <svelte:window onkeydown={handleAnswerKeydown} />
 
-<section class="game-card prompt-panel" aria-label="예문 빈칸 퀴즈">
-	<small class="game-pill soft sentence-label">해석</small>
+<section class="game-card stack prompt-panel" aria-label="예문 빈칸 퀴즈">
 	<p>
-		{promptParts.before}<span class="highlight">{promptParts.text}</span>{promptParts.after}
+		<FilledSentence template={encounter.promptTemplate} fillText={encounter.promptFillText} />
 	</p>
 	<hr />
-	<small class="game-pill soft sentence-label">예문</small>
 	<p>
-		{answerParts.before}{#if isSolved}<span class="solved-answer">{solvedAnswer}</span>{:else}<span
-				class="blanks"
+		{answerParts.before}{#if isSolved}<span class="highlight solved-answer">{solvedAnswer}</span
+			>{:else}<span class="blanks"
 				><input
 					bind:this={answerInput}
 					bind:value={answerText}
 					oninput={resizeAnswerInput}
+					onfocus={() => requestAnimationFrame(showAnswer)}
 					disabled={isSubmitting}
 					autocomplete="off"
 					enterkeyhint="done"
@@ -247,14 +279,24 @@
 	</p>
 
 	<div class="report-area">
+		{#if !isSolved && !isReportOpen && encounter.answerLang === LANGUAGE_CODES.EN && (hasNewAnswer || canReviewPrevious)}
+			<button
+				type="button"
+				class="text-button review"
+				onclick={requestAnswerReview}
+				disabled={isSubmitting}
+			>
+				{hasNewAnswer ? 'AI로 답안 확인' : '답안 재검토'}
+			</button>
+		{/if}
 		{#if reportSent}
-			<small class="report-success">신고가 접수되었습니다.</small>
+			<small class="caption">신고를 접수했어요.</small>
 		{:else if !isReportOpen}
-			<button type="button" class="report-button" onclick={() => (isReportOpen = true)}>
+			<button type="button" class="text-button" onclick={() => (isReportOpen = true)}>
 				문제 신고
 			</button>
 		{:else}
-			<form class="game-inset report-form" aria-busy={isReporting} onsubmit={submitReport}>
+			<form class="game-inset stack report-form" aria-busy={isReporting} onsubmit={submitReport}>
 				<fieldset>
 					<legend>문제 유형 (복수 선택 가능)</legend>
 					<div class="issue-options">
@@ -280,7 +322,7 @@
 						onkeydown={handleReportKeydown}
 						placeholder="설명이 필요하다면 간단히 알려 주세요."></textarea>
 				</label>
-				<div class="report-actions">
+				<div class="actions">
 					<button
 						type="button"
 						class="button secondary"
@@ -296,92 +338,76 @@
 					</button>
 				</div>
 				{#if reportError}
-					<aside class="feedback-notice message-error" role="alert">{reportError}</aside>
+					<p class="notice danger" role="alert">{reportError}</p>
 				{/if}
 			</form>
 		{/if}
 	</div>
 </section>
 {#if !isSolved}
-	<section class="result-panel">
+	<section class="stack">
 		<form
+			bind:this={actions}
 			id="quiz-answer-form"
 			class="answer-actions"
 			aria-busy={isSubmitting}
 			onsubmit={handleSubmit}
 		>
 			<button type="button" class="button secondary" onclick={passAnswer} disabled={isSubmitting}
-				>넘기기</button
+				>넘기기{passDamage > 0 ? ` · HP −${passDamage}` : ''}</button
 			>
 			<button class="button" type="submit" disabled={isSubmitting}>확인하기</button>
 		</form>
-		{#if encounter.answerLang === LANGUAGE_CODES.EN && (hasNewAnswer || canReviewPrevious)}
-			<button
-				type="button"
-				class="button secondary"
-				onclick={requestAnswerReview}
-				disabled={isSubmitting}
+
+		{#if wrongResult}
+			<aside
+				class="game-card stack wrong-answer"
+				class:synonym={wrongResult.isSynonym}
+				role="status"
 			>
-				{hasNewAnswer ? 'AI로 답안 확인' : '답안 재검토'}
-			</button>
-		{/if}
-		<div class="feedback-notes">
-			{#if wrongResult}
-				<aside class="game-card wrong-answer" class:synonym={wrongResult.isSynonym} role="status">
-					<div class="wrong-header">
-						<span
-							class="game-pill"
-							class:danger={!wrongResult.isSynonym}
-							class:muted={wrongResult.isSynonym}
-							>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</span
-						>
-						<span class="submitted-answer">
-							<small class="caption">내 답</small>
-							<strong class="submitted-value">{lastSubmittedAnswer}</strong>
+				<div class="wrong-header">
+					<span
+						class="game-pill"
+						class:danger={!wrongResult.isSynonym}
+						class:muted={wrongResult.isSynonym}
+						>{wrongResult.isSynonym ? '비슷한 단어' : '오답'}</span
+					>
+					<span class="submitted-answer">
+						<small class="caption">내 답</small>
+						<strong class="submitted-value">{lastSubmittedAnswer}</strong>
+					</span>
+					{#if wrongAttemptCount > 0}
+						<span class="game-pill attempts-left">
+							남은 기회 {maxWrongAttempts - wrongAttemptCount}회
 						</span>
-						{#if wrongAttemptCount >= 3}
-							<span class="game-pill attempts-left">
-								남은 기회 {maxWrongAttempts - wrongAttemptCount}회
-							</span>
-						{/if}
-					</div>
-					{#if wrongResult.spellingDistance != null || wrongResult.hintText}
-						<div class="wrong-hints">
-							{#if wrongResult.spellingDistance != null}
-								<p>
-									정답과 <strong>{wrongResult.spellingDistance}글자</strong> 차이예요. 철자를 확인해 보세요.
-								</p>
-							{/if}
-							{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
-						</div>
 					{/if}
-				</aside>
-			{/if}
-			{#if pendingMessage}
-				<aside class="game-card feedback-notice pending" role="status">
-					<p><span class="spinner" aria-hidden="true"></span>{pendingMessage}</p>
-				</aside>
-			{/if}
-			{#if localErrorMessage}
-				<aside class="game-card feedback-notice answer-required" role="alert">
-					<p>{localErrorMessage}</p>
-				</aside>
-			{:else if errorMessage}<aside class="game-card feedback-notice message-error" role="alert">
-					{errorMessage}
-				</aside>{/if}
-		</div>
+				</div>
+				{#if wrongResult.spellingDistance != null || wrongResult.hintText}
+					<div class="wrong-hints">
+						{#if wrongResult.spellingDistance != null}
+							<p>
+								정답과 <strong>{wrongResult.spellingDistance}글자</strong> 차이예요. 철자를 확인해 보세요.
+							</p>
+						{/if}
+						{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
+					</div>
+				{/if}
+			</aside>
+		{/if}
+		{#if pendingMessage}
+			<p class="notice" role="status">
+				<span class="spinner" aria-hidden="true"></span>{pendingMessage}
+			</p>
+		{/if}
+		{#if localErrorMessage || errorMessage}
+			<p class="notice danger" role="alert">{localErrorMessage || errorMessage}</p>
+		{/if}
 	</section>
 {/if}
 
 <style>
 	.prompt-panel {
-		display: grid;
-		gap: var(--spacing-3);
-		padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
-	}
-
-	.sentence-label {
-		width: fit-content;
+		--stack-gap: var(--spacing-3);
 	}
 
 	p {
@@ -395,14 +421,6 @@
 		margin: var(--spacing-1) 0;
 		border: 0;
 		border-top: var(--border);
-	}
-
-	.highlight {
-		padding: 0.1rem 0.45rem;
-		border-radius: var(--radius-xs);
-		background: var(--primary-soft);
-		color: var(--primary-strong);
-		font-weight: var(--weight-bold);
 	}
 
 	.blanks {
@@ -442,30 +460,21 @@
 		pointer-events: none;
 	}
 
-	.solved-answer {
-		padding: 0.05em 0.35em;
-		color: var(--primary-strong);
-		overflow-wrap: anywhere;
+	.review {
+		margin-right: auto;
+		color: var(--primary);
 	}
 
 	.report-area {
-		display: grid;
-		justify-items: end;
-	}
-
-	.report-button {
-		border: 0;
-		padding: 0;
-		background: none;
-		color: var(--text-soft);
-		font-size: var(--text-xs);
-		text-decoration: underline;
+		display: flex;
+		justify-content: flex-end;
+		align-items: center;
+		gap: var(--spacing-2);
 	}
 
 	.report-form {
-		display: grid;
+		--stack-gap: var(--spacing-3);
 		width: min(100%, 28rem);
-		gap: var(--spacing-3);
 		padding: var(--spacing-3);
 		font-size: var(--text-sm);
 	}
@@ -498,28 +507,11 @@
 		gap: var(--spacing-2);
 	}
 
-	.report-actions {
-		display: flex;
-		justify-content: flex-end;
-		gap: var(--spacing-2);
+	section {
+		--stack-gap: var(--spacing-3);
 	}
 
-	.report-success {
-		color: var(--success);
-		font-weight: var(--weight-bold);
-	}
-
-	.result-panel,
-	.feedback-notes {
-		display: grid;
-		gap: var(--spacing-3);
-	}
-
-	.feedback-notes:empty {
-		display: none;
-	}
-
-	.feedback-notes p {
+	.wrong-answer p {
 		font-size: var(--text-sm);
 	}
 
@@ -535,17 +527,10 @@
 		font-size: var(--text-lg);
 	}
 
-	.feedback-notice,
 	.wrong-answer {
-		display: grid;
-		gap: var(--spacing-2);
-		min-width: 0;
+		--stack-gap: var(--spacing-2);
 		padding: var(--spacing-3) var(--spacing-4);
 		overflow-wrap: anywhere;
-	}
-
-	.feedback-notice {
-		font-weight: var(--weight-bold);
 	}
 
 	.wrong-answer:not(.synonym) {
@@ -588,10 +573,46 @@
 		color: var(--text);
 	}
 
-	.pending p {
-		display: flex;
-		align-items: center;
-		gap: var(--spacing-2);
-		color: var(--primary-strong);
+	@media (max-width: 42rem), (max-height: 500px) {
+		section {
+			--stack-gap: var(--spacing-2);
+		}
+		.wrong-answer {
+			--stack-gap: var(--spacing-1);
+			padding: var(--spacing-2) var(--spacing-3);
+		}
+		.prompt-panel {
+			--stack-gap: var(--spacing-1);
+			padding: var(--spacing-2) var(--spacing-3);
+		}
+		.blanks input {
+			font-size: max(1rem, 16px);
+			min-height: 2.5rem;
+			scroll-margin-block: 4rem 9rem;
+		}
+		.answer-actions {
+			grid-template-columns: 1fr 1.15fr;
+			gap: var(--spacing-2);
+		}
+		.answer-actions .button {
+			padding-inline: var(--spacing-1);
+			font-size: 1rem;
+			min-height: max(3rem, 44px);
+		}
+		.answer-actions,
+		.wrong-answer {
+			scroll-margin-bottom: calc(5rem + env(safe-area-inset-bottom));
+		}
+		.submitted-answer {
+			min-width: 0;
+			max-width: 100%;
+		}
+		.submitted-answer small {
+			flex-shrink: 0;
+		}
+		.submitted-value {
+			min-width: 0;
+			overflow-wrap: anywhere;
+		}
 	}
 </style>

@@ -121,11 +121,11 @@
 	.arena {
 		--bar-color: var(--success);
 		display: grid;
-		grid-template-columns: 112px minmax(0, 1fr);
+		grid-template-columns: 5.75rem minmax(0, 1fr);
 		grid-template-rows: 1fr 1fr;
 		align-items: center;
 		column-gap: 0.9rem;
-		padding: 0.75rem 1rem;
+		padding: var(--spacing-2) var(--spacing-3);
 	}
 	.arena.boss {
 		--bar-color: var(--danger);
@@ -162,8 +162,8 @@
 		grid-column: 1;
 		grid-row: 1 / 3;
 		position: relative;
-		width: 112px;
-		height: 112px;
+		width: 5.75rem;
+		height: 5.75rem;
 		display: grid;
 		place-items: center;
 		border-radius: 50%;
@@ -175,8 +175,8 @@
 		isolation: isolate;
 	}
 	.monster {
-		width: 112px;
-		height: 102px;
+		width: 5.75rem;
+		height: 5.25rem;
 		transform-origin: 50% 85%;
 	}
 	.fx {
@@ -347,17 +347,17 @@
 	.empty .hp-label {
 		color: var(--primary);
 	}
-	@media (max-width: 400px) {
+	@media (max-width: 42rem), (max-height: 500px) {
 		.arena {
-			grid-template-columns: 88px minmax(0, 1fr);
+			grid-template-columns: 4.5rem minmax(0, 1fr);
 		}
 		.impact-stage {
-			width: 88px;
-			height: 100px;
+			width: 4.5rem;
+			height: 4.75rem;
 		}
 		.monster {
-			width: 88px;
-			height: 88px;
+			width: 4.5rem;
+			height: 4.5rem;
 		}
 		.monster-heading {
 			flex-wrap: wrap;

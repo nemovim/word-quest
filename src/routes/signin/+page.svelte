@@ -102,6 +102,7 @@
 		box-shadow: var(--surface-shadow);
 	}
 	.entry {
+		padding: 0;
 		display: grid;
 		grid-template-columns: 1.1fr 1fr;
 		overflow: hidden;

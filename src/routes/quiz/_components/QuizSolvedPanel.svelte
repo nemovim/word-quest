@@ -10,6 +10,12 @@
 	} = $props();
 
 	function handleKeydown(event: KeyboardEvent): void {
+		if (
+			document.querySelector('dialog[open]') ||
+			(event.target instanceof HTMLElement &&
+				event.target.closest('a,button,select,input,textarea,summary'))
+		)
+			return;
 		if (event.key !== 'Enter' || event.isComposing || event.repeat) {
 			return;
 		}
@@ -17,11 +23,23 @@
 		event.preventDefault();
 		onNext();
 	}
+
+	// "다음" appears where "확인하기" was, so a double click must not skip the result.
+	const shownAt = performance.now();
+	function handleClick(): void {
+		if (performance.now() - shownAt > 350) onNext();
+	}
 </script>
 
 <svelte:window onkeydown={handleKeydown} />
 
-<section class="game-card solved-panel" class:is-pass={solvedResult.status === 'pass'}>
+<button type="button" class="button next" onclick={handleClick}>다음 문제</button>
+
+<section
+	aria-live="polite"
+	class="game-card solved-panel"
+	class:is-pass={solvedResult.status === 'pass'}
+>
 	<div class="solved-body">
 		<div class="solved-meta">
 			<span
@@ -47,16 +65,17 @@
 			<small class="caption">{solvedResult.hintText}</small>
 		{/if}
 	</div>
-	<button type="button" class="button" onclick={onNext}>다음 →</button>
 </section>
 
 <style>
+	.next {
+		width: 100%;
+		min-height: 3.25rem;
+		font-size: var(--text-lg);
+	}
+
 	.solved-panel {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: var(--spacing-4);
-		padding: var(--spacing-4);
+		padding: var(--spacing-3) var(--spacing-4);
 	}
 
 	.solved-panel:not(.is-pass) {
@@ -78,6 +97,7 @@
 	}
 
 	.solved-word {
+		min-width: 0;
 		font-size: var(--text-2xl);
 		font-weight: var(--weight-heavy);
 		color: var(--success-strong);
@@ -86,21 +106,5 @@
 
 	.is-pass .solved-word {
 		color: var(--text);
-	}
-
-	button {
-		flex-shrink: 0;
-		white-space: nowrap;
-	}
-
-	@media (max-width: 34rem) {
-		.solved-panel {
-			flex-direction: column;
-			align-items: stretch;
-		}
-
-		button {
-			width: 100%;
-		}
 	}
 </style>
