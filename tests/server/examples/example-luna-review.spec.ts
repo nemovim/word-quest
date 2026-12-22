@@ -1,10 +1,12 @@
 import { afterEach, expect, it, vi } from 'vitest';
 
 import {
-	reviewExampleWithLuna,
 	reviewExamplesWithLuna,
-	selectManualCmuPronunciation
+	type ExampleReviewInput
 } from '$lib/server/examples/example-luna-review';
+
+const reviewExampleWithLuna = async (input: ExampleReviewInput) =>
+	(await reviewExamplesWithLuna([input]))[0];
 
 const example = {
 	sourceText: '사과',
@@ -186,23 +188,4 @@ it('defers a non-English example when review does not produce Hangul', async () 
 		status: 'deferred',
 		reason: 'pronunciation_uncertain'
 	});
-});
-
-it('resolves an ambiguous pronunciation during manual approval without changing the Hangul', async () => {
-	vi.stubEnv('OPENROUTER_API_KEY', 'test');
-	const fetchMock = vi
-		.fn()
-		.mockResolvedValue(
-			new Response(JSON.stringify({ choices: [{ message: { content: '{"choices":[1]}' } }] }))
-		);
-	vi.stubGlobal('fetch', fetchMock);
-	expect(
-		await selectManualCmuPronunciation({
-			...example,
-			targetText: 'read',
-			targetAnswer: 'read',
-			targetSentence: 'I read every day.'
-		})
-	).toEqual({ targetPronunciationArpabet: 'R IY1 D' });
-	expect(fetchMock).toHaveBeenCalledTimes(1);
 });

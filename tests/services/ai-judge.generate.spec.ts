@@ -17,9 +17,6 @@ vi.mock('$lib/server/examples/example-luna-review', () => ({
 	reviewExamplesWithLuna: (inputs: unknown[]) =>
 		Promise.all(inputs.map(() => reviewExampleWithLunaMock()))
 }));
-vi.mock('$lib/server/examples/deferred-example', () => ({
-	queueDeferredExample: vi.fn().mockResolvedValue('pending-id')
-}));
 
 import {
 	buildQuizCardCreate,
@@ -81,7 +78,7 @@ describe('ai-judge.service generate prompt', () => {
 		expect(scoreVocaWithDecisionModelMock).not.toHaveBeenCalled();
 	});
 
-	it('holds the draft when the example review remains uncertain', async () => {
+	it('rejects the draft when the example review remains uncertain', async () => {
 		reviewExampleWithLunaMock.mockResolvedValue({ accepted: false, status: 'deferred' });
 		await expect(
 			generateQuizCardSeed({
@@ -92,7 +89,7 @@ describe('ai-judge.service generate prompt', () => {
 				targetText: 'apple',
 				targetDefinition: 'fruit'
 			})
-		).rejects.toThrow('확실');
+		).rejects.toThrow('예문 생성에 실패했어요.');
 		expect(scoreVocaWithDecisionModelMock).not.toHaveBeenCalled();
 	});
 

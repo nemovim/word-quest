@@ -7,7 +7,6 @@ import type { PartOfSpeech, Voca } from '$lib/shared/types/voca.type';
 
 import { scoreVocaWithDecisionModel } from '$lib/server/ai/decision-voca-scoring';
 import { sendOpenRouterJson } from '$lib/server/ai/openrouter';
-import { queueDeferredExample } from '$lib/server/examples/deferred-example';
 import { reviewExamplesWithLuna } from '$lib/server/examples/example-luna-review';
 import {
 	AI_JUDGE_REASON_CODES,
@@ -745,37 +744,8 @@ export async function generateQuizCardSeed(
 		if (target && review.targetPronunciationArpabet)
 			target.targetPronunciationArpabet = review.targetPronunciationArpabet;
 	}
-	if (exampleReviews.some((review) => review.status === 'deferred')) {
-		for (let index = 0; index < exampleReviews.length; index++) {
-			const review = exampleReviews[index];
-			if (review.status !== 'deferred') continue;
-			const source = seed.examples[index].texts.find(
-				(text) => text.languageCode === KOREAN_LANGUAGE_CODE
-			)!;
-			const target = seed.examples[index].texts.find(
-				(text) => text.languageCode === input.targetLang
-			)!;
-			await queueDeferredExample(
-				{
-					...input,
-					sourceSentence: source.fullSentence,
-					sourceAnswer: source.answerSurface,
-					targetSentence: target.fullSentence,
-					targetAnswer: target.answerSurface,
-					targetPronunciation: target.pronunciationText
-				},
-				null,
-				review.attempts,
-				'reason' in review ? review.reason : undefined
-			);
-		}
-	}
 	const examples = seed.examples.filter((_, index) => exampleReviews[index].accepted);
-	if (examples.length === 0) {
-		if (exampleReviews.some((review) => review.status === 'deferred'))
-			throw new Error('예문 검토 결과가 불확실해 관리자 보류함에 저장했어요.');
-		throw new NoValidQuizExamplesError();
-	}
+	if (examples.length === 0) throw new NoValidQuizExamplesError();
 	const score = await scoreVocaWithDecisionModel(input);
 	return {
 		...seed,

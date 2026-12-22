@@ -13,7 +13,6 @@ export type ExampleReviewInput = {
 	targetSentence: string;
 	targetAnswer: string;
 	targetPronunciation: string;
-	targetPronunciationArpabet?: string;
 };
 
 type Attempt = {
@@ -86,7 +85,6 @@ export async function reviewExamplesWithLuna(
 					content: JSON.stringify(
 						pending.map(({ index, input, words }) => {
 							const { targetPronunciation: _targetPronunciation, ...content } = input;
-							delete content.targetPronunciationArpabet;
 							return { ...content, index, words };
 						})
 					)
@@ -200,69 +198,4 @@ export async function reviewExamplesWithLuna(
 		};
 	}
 	return results;
-}
-
-/** Manual approval overrides example quality, but must still resolve an ambiguous CMU reading. */
-export async function selectManualCmuPronunciation(
-	input: ExampleReviewInput
-): Promise<{ targetPronunciationArpabet: string }> {
-	const { words, missing } = lookupCmuPronunciations(input.targetAnswer);
-	if (missing.length) throw new Error('CMUdict에 없는 발음이 있어 예문을 승인할 수 없습니다.');
-	let choices = words.map(() => 0);
-	if (words.some((word) => word.candidates.length > 1)) {
-		const key = process.env.OPENROUTER_API_KEY?.trim();
-		if (!key) throw new Error('OPENROUTER_API_KEY is required for pronunciation selection.');
-		const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-			method: 'POST',
-			headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-			body: JSON.stringify({
-				model: resolveGenerationModel(process.env.OPENROUTER_MODEL),
-				messages: [
-					{
-						role: 'system',
-						content:
-							'Choose the CMUdict ARPABET candidate matching each word in answer in the sentence. Return JSON {"choices":[0,1]} with one zero-based candidate index per word, or -1 if uncertain.'
-					},
-					{
-						role: 'user',
-						content: JSON.stringify({
-							sentence: input.targetSentence,
-							answer: input.targetAnswer,
-							words
-						})
-					}
-				],
-				response_format: { type: 'json_object' },
-				temperature: 0
-			}),
-			signal: AbortSignal.timeout(60000)
-		});
-		if (!response.ok)
-			throw new Error(`Pronunciation selection request failed (${response.status}).`);
-		const data = (await response.json()) as { choices?: Array<{ message?: { content?: string } }> };
-		let value: unknown;
-		try {
-			value = JSON.parse(data.choices?.[0]?.message?.content ?? '').choices;
-		} catch {
-			throw new Error('발음 후보를 확인할 수 없습니다.');
-		}
-		if (
-			!Array.isArray(value) ||
-			value.length !== words.length ||
-			words.some(
-				(word, i) =>
-					!Number.isInteger(value[i]) || value[i] < 0 || value[i] >= word.candidates.length
-			)
-		)
-			throw new Error('발음 후보를 확정하지 못해 보류합니다.');
-		choices = value as number[];
-	}
-	const selected = words.map((word, i) => word.candidates[choices[i]]);
-	return { targetPronunciationArpabet: selected.join(' | ') };
-}
-
-export async function reviewExampleWithLuna(
-	input: ExampleReviewInput
-): Promise<ExampleReviewResult> {
-	return (await reviewExamplesWithLuna([input]))[0];
 }

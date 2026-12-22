@@ -8,7 +8,6 @@ import { readCheckpoint, saveCheckpoint, type ExampleCheckpoint } from './exampl
 import { saveGeneratedExamples } from './example-storage.ts';
 import { createLogFile } from './log-file.ts';
 import { resolveGenerationModel } from '../src/lib/server/ai/model-config.ts';
-import { queueDeferredExample } from '../src/lib/server/examples/deferred-example.ts';
 import {
 	reviewExamplesWithLuna,
 	type ExampleReviewResult
@@ -731,25 +730,6 @@ async function main(): Promise<void> {
 					);
 				}
 				if (result.deferredExamples.length) {
-					for (const item of result.deferredExamples) {
-						const voca = vocas[item.itemIndex];
-						const { sourceText, sourceDefinition, partOfSpeech, targetText, targetDefinition } =
-							input[item.itemIndex];
-						await queueDeferredExample(
-							{
-								sourceText,
-								sourceDefinition,
-								partOfSpeech,
-								targetText,
-								targetDefinition,
-								targetLang: voca.targetLang,
-								...item.example
-							},
-							voca._id.toString(),
-							item.attempts,
-							item.reason
-						);
-					}
 					const entries = result.deferredExamples.map(({ itemIndex, ...item }) =>
 						JSON.stringify({ vocaId: vocas[itemIndex]._id.toString(), ...item })
 					);
