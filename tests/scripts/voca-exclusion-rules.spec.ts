@@ -17,6 +17,7 @@ const ENGLISH = new Set([
 	'hall',
 	'river',
 	'approve',
+	'expect',
 	'sing',
 	'yi',
 	'mountain',
@@ -44,31 +45,21 @@ const ENGLISH = new Set([
 	'dissertation'
 ]);
 const LEARNABLE_ADJECTIVES = new Set(['clear', 'pale']);
-const LEARNABLE_VERBS = new Set([
-	'approve',
-	'sing',
-	'study',
-	'stop',
-	'revise',
-	'worry',
-	'respect',
-	'supply'
-]);
-const LEARNABLE_KOREAN_VERBS = new Set([
-	'승인하다',
-	'연구하다',
-	'중단하다',
-	'개정하다',
-	'존경하다',
-	'압도하다',
-	'급수하다'
+const LEARNABLE_VERB_PAIRS = new Set([
+	'승인하다:approve',
+	'연구하다:study',
+	'중단하다:stop',
+	'개정하다:revise',
+	'존경하다:respect',
+	'급수하다:supply',
+	'예정하다:schedule',
+	'기대하다:expect'
 ]);
 const IRREGULAR: Record<string, string[]> = { sung: ['sing'] };
 
 const context: ExclusionContext = {
 	isEnglishWord: (token) => ENGLISH.has(token),
-	isLearnableVerb: (lemma) => LEARNABLE_VERBS.has(lemma),
-	isLearnableKoreanVerb: (sourceText) => LEARNABLE_KOREAN_VERBS.has(sourceText),
+	isLearnableVerbPair: (sourceText, lemma) => LEARNABLE_VERB_PAIRS.has(`${sourceText}:${lemma}`),
 	isLearnableAdjective: (lemma) => LEARNABLE_ADJECTIVES.has(lemma),
 	irregularVerbLemmas: (form) => IRREGULAR[form] ?? []
 };
@@ -111,7 +102,7 @@ describe('classifyQuizExclusion', () => {
 		expect(classify('인간', 'human being')).toBeNull();
 	});
 
-	it('excludes passives only when both the Korean and English active forms are learnable', () => {
+	it('excludes passives only when the active pair is learnable', () => {
 		expect(classify('승인되다', 'be approved')).toBe('passive-derived');
 		expect(classify('존경받다', 'be respected')).toBe('passive-derived');
 		expect(classify('연구되다', 'be studied')).toBe('passive-derived');
@@ -120,6 +111,11 @@ describe('classifyQuizExclusion', () => {
 		expect(classify('압도되다', 'be overwhelmed')).toBeNull();
 		expect(classify('부주의하다', 'be careless')).toBeNull();
 		expect(classify('승인되다', 'be approved by')).toBeNull();
+	});
+
+	it('keeps passives whose active forms are learnable only in separate vocas', () => {
+		expect(classify('예정되다', 'be expected')).toBeNull();
+		expect(classify('기대되다', 'be expected')).toBe('passive-derived');
 	});
 
 	it('keeps passives whose Korean source is not a derived passive', () => {

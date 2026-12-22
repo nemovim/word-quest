@@ -5,7 +5,11 @@ import { gunzipSync } from 'node:zlib';
 import mongoose from 'mongoose';
 
 import { createLogFile } from './log-file.ts';
-import { classifyQuizExclusion, type ExclusionContext } from './voca-exclusion-rules.ts';
+import {
+	classifyQuizExclusion,
+	stripParentheticals,
+	type ExclusionContext
+} from './voca-exclusion-rules.ts';
 import { normalizeLemma, parseWordnetXml } from './wordnet-synonyms.ts';
 import { lookupCmuPronunciations } from '../src/lib/server/examples/cmu-pronunciation.ts';
 import { MIN_RECOMMENDED_UTILITY_SCORE } from '../src/lib/shared/types/general.type.ts';
@@ -95,11 +99,14 @@ async function main() {
 			.toArray();
 		console.log(`English vocas: ${rows.length}`);
 
-		const learnableVerbRows = rows.filter(
-			(row) => row.partOfSpeech === 'verb' && isOtherwiseLearnable(row)
+		const verbPairKey = (sourceText: string, lemma: string) => `${sourceText.trim()}:${lemma}`;
+		const learnableVerbPairs = new Set(
+			rows
+				.filter((row) => row.partOfSpeech === 'verb' && isOtherwiseLearnable(row))
+				.map((row) =>
+					verbPairKey(row.sourceText, stripParentheticals(normalizeTarget(row.targetText)))
+				)
 		);
-		const learnableVerbs = new Set(learnableVerbRows.map((row) => normalizeTarget(row.targetText)));
-		const learnableKoreanVerbs = new Set(learnableVerbRows.map((row) => row.sourceText));
 		const learnableAdjectives = new Set(
 			rows
 				.filter((row) => row.partOfSpeech === 'adjective' && isOtherwiseLearnable(row))
@@ -108,8 +115,8 @@ async function main() {
 		const context: ExclusionContext = {
 			isEnglishWord: (token) =>
 				wordnetWords.has(token) || lookupCmuPronunciations(token).missing.length === 0,
-			isLearnableVerb: (lemma) => learnableVerbs.has(lemma),
-			isLearnableKoreanVerb: (sourceText) => learnableKoreanVerbs.has(sourceText),
+			isLearnableVerbPair: (sourceText, lemma) =>
+				learnableVerbPairs.has(verbPairKey(sourceText, lemma)),
 			isLearnableAdjective: (lemma) => learnableAdjectives.has(lemma),
 			irregularVerbLemmas: (form) => irregularVerbLemmas.get(form) ?? []
 		};

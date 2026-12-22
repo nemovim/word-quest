@@ -93,10 +93,8 @@ const ROMANIZATION_MAX_DISTANCE_RATIO = 0.3;
 export type ExclusionContext = {
 	/** True when the token is an English dictionary word (WordNet lemma or CMUdict entry). */
 	isEnglishWord: (token: string) => boolean;
-	/** True when the lemma is a learnable English verb voca on its own. */
-	isLearnableVerb: (lemma: string) => boolean;
-	/** True when the Korean word is the source of a learnable English verb voca. */
-	isLearnableKoreanVerb: (sourceText: string) => boolean;
+	/** True when the Korean verb and the English verb are registered together as one learnable voca. */
+	isLearnableVerbPair: (sourceText: string, lemma: string) => boolean;
 	/** True when the lemma is a learnable English adjective voca on its own. */
 	isLearnableAdjective: (lemma: string) => boolean;
 	/** Irregular verb forms -> lemmas (e.g. "sung" -> ["sing"]). */
@@ -240,8 +238,8 @@ export function koreanActiveVerb(sourceText: string): string | null {
 
 /**
  * Both sides are mechanical passives of a learnable active pair: the Korean source is
- * "X되다/X받다/X당하다" with "X하다" registered as a learnable verb, and the target is
- * "be + past participle" of a learnable English verb. Stative passives on a non-passive
+ * "X되다/X받다/X당하다" with "X하다", and the target is "be + past participle" of an
+ * English verb registered for that same "X하다" (개발하다 = develop). Stative passives on a non-passive
  * Korean word (걱정하다 → be worried, 놀라다 → be shocked) are kept.
  */
 export function isPassiveDerived(
@@ -252,8 +250,10 @@ export function isPassiveDerived(
 	const words = target.split(' ');
 	if (words.length !== 2 || words[0] !== 'be') return false;
 	const active = koreanActiveVerb(sourceText);
-	if (active == null || !context.isLearnableKoreanVerb(active)) return false;
-	return participleBaseCandidates(words[1], context).some((base) => context.isLearnableVerb(base));
+	if (active == null) return false;
+	return participleBaseCandidates(words[1], context).some((base) =>
+		context.isLearnableVerbPair(active, base)
+	);
 }
 
 export function isBeingPhrase(target: string): boolean {
