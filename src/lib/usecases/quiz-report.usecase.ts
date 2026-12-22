@@ -147,7 +147,7 @@ function normalizeNullableScore(
 	maximum: number,
 	label: string
 ): number | null {
-	if (value != null && (!Number.isInteger(value) || value < minimum || value > maximum)) {
+	if (value != null && (!Number.isFinite(value) || value < minimum || value > maximum)) {
 		throw new Error(`${label} 값이 올바르지 않습니다.`);
 	}
 	return value;

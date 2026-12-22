@@ -458,6 +458,7 @@
 														name="difficultyLevel"
 														min="1"
 														max="10"
+														step="any"
 														value={proposal.proposedVoca.difficultyLevel ?? ''}
 													/></label
 												>
@@ -478,6 +479,7 @@
 														name="utilityScore"
 														min="0"
 														max="5"
+														step="any"
 														value={proposal.proposedVoca.utilityScore ?? ''}
 													/></label
 												>

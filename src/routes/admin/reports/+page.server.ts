@@ -48,11 +48,11 @@ function reportAction(
 		action(readText(formData, 'reportId', true) as string, adminUserId, readText(formData, 'note'));
 }
 
-function readNullableInteger(formData: FormData, name: string): number | null {
+function readNullableNumber(formData: FormData, name: string): number | null {
 	const value = readText(formData, name);
 	if (value == null) return null;
 	const parsed = Number(value);
-	if (!Number.isInteger(parsed)) throw new Error(`${name} 값이 올바르지 않습니다.`);
+	if (!Number.isFinite(parsed)) throw new Error(`${name} 값이 올바르지 않습니다.`);
 	return parsed;
 }
 
@@ -71,8 +71,8 @@ function readAdminDraft(formData: FormData): QuizReportAdminDraft {
 			targetLang: readText(formData, 'targetLang', true) as LanguageCode,
 			targetText: readText(formData, 'targetText', true) as string,
 			targetDefinition: readText(formData, 'targetDefinition', true) as string,
-			difficultyLevel: readNullableInteger(formData, 'difficultyLevel'),
-			utilityScore: readNullableInteger(formData, 'utilityScore')
+			difficultyLevel: readNullableNumber(formData, 'difficultyLevel'),
+			utilityScore: readNullableNumber(formData, 'utilityScore')
 		},
 		proposedExample: {
 			_id: '',

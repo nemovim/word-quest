@@ -164,7 +164,7 @@ describe('quiz-report.usecase', () => {
 
 	it('applies only the administrator-selected difficulty value', async () => {
 		const proposal = makeProposal({
-			proposedVoca: { ...vocaSnapshot, difficultyLevel: 7, utilityScore: 1 }
+			proposedVoca: { ...vocaSnapshot, difficultyLevel: 7.25, utilityScore: 1 }
 		});
 		vi.mocked(QuizReportRepository.findQuizReportById).mockResolvedValue(
 			makeReport({ proposalAttempts: [proposal] })
@@ -183,7 +183,7 @@ describe('quiz-report.usecase', () => {
 				draft: expect.objectContaining({
 					sections: ['difficulty'],
 					proposedVoca: expect.objectContaining({
-						difficultyLevel: 7,
+						difficultyLevel: 7.25,
 						utilityScore: vocaSnapshot.utilityScore
 					})
 				}),
