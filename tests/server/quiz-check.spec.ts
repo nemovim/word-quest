@@ -105,7 +105,9 @@ it('passes an explicit recheck through the standard correct-answer reward path',
 	vi.mocked(getVocaById).mockResolvedValue(word);
 	vi.mocked(checkQuizAnswer).mockResolvedValue({
 		status: 'correct',
-		acceptedAnswer: 'pome'
+		acceptedAnswer: 'pome',
+		isReviewHit: true,
+		isReview: true
 	} as Awaited<ReturnType<typeof checkQuizAnswer>>);
 	vi.mocked(rewardStudy).mockResolvedValue({} as Awaited<ReturnType<typeof rewardStudy>>);
 	const request = new Request('http://localhost/api/quiz/check', {
@@ -130,7 +132,9 @@ it('passes an explicit recheck through the standard correct-answer reward path',
 		user,
 		'session:attempt',
 		'session',
-		exploration
+		exploration,
+		true,
+		true
 	);
 	expect(hurtPlayer).not.toHaveBeenCalled();
 });
@@ -158,7 +162,47 @@ it('records practice without dealing damage or issuing rewards', async () => {
 	});
 	const response = await POST({ locals: { user }, request } as Parameters<typeof POST>[0]);
 	expect(await response.json()).toMatchObject({ combat: null, status: 'correct' });
-	expect(readExploration).toHaveBeenCalledWith(user, 'rest', true);
+	expect(readExploration).toHaveBeenCalledWith(user, 'rest', true, undefined);
 	expect(rewardStudy).not.toHaveBeenCalled();
 	expect(hurtPlayer).not.toHaveBeenCalled();
+});
+
+it.each([
+	['keeps the answer hidden while the fatal miss can be rechecked', false, true, 0],
+	['reveals the answer without new damage once the recheck is rejected', true, undefined, 1]
+])('%s', async (_name, recheck, canRecheck, passes) => {
+	vi.clearAllMocks();
+	const user = makeUser();
+	vi.mocked(readExploration).mockResolvedValue({
+		state: { player: { hp: recheck ? 0 : 1 } }
+	} as Awaited<ReturnType<typeof readExploration>>);
+	vi.mocked(getVocaById).mockResolvedValue(makeVoca());
+	vi.mocked(checkQuizAnswer).mockResolvedValue({ status: 'wrong', canRecheck } as Awaited<
+		ReturnType<typeof checkQuizAnswer>
+	>);
+	vi.mocked(hurtPlayer).mockResolvedValue({ player: { hp: 0 } } as Awaited<
+		ReturnType<typeof hurtPlayer>
+	>);
+	vi.mocked(passQuizAnswer).mockResolvedValue({ status: 'pass', correctAnswer: 'apple' } as Awaited<
+		ReturnType<typeof passQuizAnswer>
+	>);
+	const request = new Request('http://localhost/api/quiz/check', {
+		method: 'POST',
+		body: JSON.stringify({
+			sessionId: 'session',
+			actionId: 'attempt',
+			vocaId: 'voca-1',
+			quizExampleId: 'example-1',
+			promptLang: 'ko',
+			answerLang: 'en',
+			answerText: 'pear',
+			recheck
+		})
+	});
+	const response = await POST({ locals: { user }, request } as Parameters<typeof POST>[0]);
+	const body = await response.json();
+	expect(body.status).toBe('wrong');
+	expect(body.correctAnswer).toBe(passes ? 'apple' : undefined);
+	expect(passQuizAnswer).toHaveBeenCalledTimes(passes);
+	expect(hurtPlayer).toHaveBeenCalledTimes(recheck ? 0 : 1);
 });

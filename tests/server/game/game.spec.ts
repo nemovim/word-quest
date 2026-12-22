@@ -13,7 +13,7 @@ import {
 	loadGame,
 	rewardStudy,
 	handlePass,
-	openChest
+	openChests
 } from '$lib/server/game/combat';
 import {
 	pickMonster,
@@ -26,7 +26,7 @@ import {
 	upgradeCost,
 	chestMaterialAmount,
 	COMBO_RATE_CAP,
-	RESOURCE_YIELD_UPGRADE_COST,
+	memoryUpgradeCost,
 	rebirthCost,
 	GOLEM_STONE_DROP_CHANCE,
 	NORMAL_CHEST_DROP_CHANCE,
@@ -118,7 +118,7 @@ describe('game progression', () => {
 			});
 			await actionAs(actor, 'rebirth');
 			expect(stored.state.rebirthCount).toBe(n + 1);
-			expect(stored.state.successRate).toBe(Math.min(100, n + 1));
+			expect(stored.state.successRate).toBe(20);
 		}
 	});
 	it('requires both vocabulary level and rebirth progression for upgrades and rebirth', async () => {
@@ -183,35 +183,60 @@ describe('game progression', () => {
 		);
 	});
 
-	it('upgrades a chosen resource yield for increasing shard costs', async () => {
+	it('upgrades the resource yield for increasing shard costs', async () => {
 		await loadGame(user);
 		Object.assign(stored.state, {
 			memoryShards: 5,
-			resourceYield: { gold: 0, iron: 0, silver: 0, stones: 0 },
-			resourceYieldUpgrades: { gold: 0, iron: 0, silver: 0, stones: 0 }
+			resourceYield: { attack: 0, loot: 0, chance: 0 },
+			resourceYieldUpgrades: { attack: 0, loot: 0, chance: 0 }
 		});
 
-		const first = await action('memory-upgrade', 'word', 'attack', 'iron');
+		const first = await action('memory-upgrade', 'word', 'attack', 'loot');
 		expect(first.game).toMatchObject({
 			memoryShards: 4,
-			resourceYield: { iron: 1.5 },
-			resourceYieldUpgrades: { iron: 1 }
+			resourceYield: { loot: 10 },
+			resourceYieldUpgrades: { loot: 1 }
 		});
-		const second = await action('memory-upgrade', 'word', 'attack', 'iron');
+		const second = await action('memory-upgrade', 'word', 'attack', 'loot');
 		expect(second.game).toMatchObject({
 			memoryShards: 2,
-			resourceYield: { iron: 3 },
-			resourceYieldUpgrades: { iron: 2 }
+			resourceYield: { loot: 20 },
+			resourceYieldUpgrades: { loot: 2 }
 		});
-		expect(RESOURCE_YIELD_UPGRADE_COST(0)).toBe(1);
-		expect(RESOURCE_YIELD_UPGRADE_COST(2)).toBe(3);
+		expect(memoryUpgradeCost(0)).toBe(1);
+		expect(memoryUpgradeCost(2)).toBe(3);
 		await expect(action('memory-upgrade', 'word', 'attack', 'invalid')).rejects.toMatchObject({
 			status: 400
 		});
 		expect(stored.state.memoryShards).toBe(2);
 	});
 
-	it('refunds retired base upgrades once and raises the base on rebirth', async () => {
+	it('buys permanent attack with shards that also applies in combat', async () => {
+		await beginExploration(user);
+		Object.assign(stored.state, { memoryShards: 1 });
+		roll.mockReturnValueOnce(2);
+		await action('memory-upgrade', 'word', 'attack', 'attack');
+		expect(stored.state.resourceYield.attack).toBe(7);
+		expect((await rewardStudy(user, 'boosted')).reward.damage).toBe(11);
+	});
+
+	it('refunds shards spent on the retired per-resource yields once', async () => {
+		await beginExploration(user);
+		Object.assign(stored.state, {
+			memoryShards: 1,
+			resourceYield: { gold: 12.5, iron: 2, silver: 0, stones: 4 },
+			resourceYieldUpgrades: { gold: 2, iron: 1, silver: 0, stones: 3 }
+		});
+		expect(await loadGame(user)).toMatchObject({
+			memoryShards: 11,
+			resourceYield: { attack: 0, loot: 0, chance: 0 }
+		});
+		await rewardStudy(user, 'save-refund');
+		expect(stored.state.memoryShards).toBe(11);
+		expect((await loadGame(user)).memoryShards).toBe(11);
+	});
+
+	it('refunds retired base upgrades once and keeps the base on rebirth', async () => {
 		await loadGame(user);
 		Object.assign(stored.state, {
 			memoryShards: 1,
@@ -220,8 +245,8 @@ describe('game progression', () => {
 			successRate: 17
 		});
 		const view = await loadGame(user);
-		expect(view).toMatchObject({ memoryShards: 4, baseSuccessRate: 0, successRate: 5 });
-		await action('memory-upgrade', 'word', 'attack', 'iron');
+		expect(view).toMatchObject({ memoryShards: 4, baseSuccessRate: 20, successRate: 25 });
+		await action('memory-upgrade', 'word', 'attack', 'loot');
 		expect(stored.state).toMatchObject({ memoryShards: 3, baseSuccessUpgrades: 0 });
 		expect((await loadGame(user)).memoryShards).toBe(3);
 		Object.assign(stored.state, {
@@ -232,7 +257,7 @@ describe('game progression', () => {
 			stones: 10
 		});
 		await action('rebirth');
-		expect(stored.state).toMatchObject({ rebirthCount: 1, baseSuccessRate: 1, successRate: 1 });
+		expect(stored.state).toMatchObject({ rebirthCount: 1, baseSuccessRate: 20, successRate: 20 });
 	});
 
 	it('limits successful upgrades and resets the run while preserving permanent progress', async () => {
@@ -252,18 +277,18 @@ describe('game progression', () => {
 			silver: 100,
 			stones: 10,
 			memoryShards: 3,
-			resourceYield: { gold: 12.5, iron: 2, silver: 3, stones: 4 },
-			resourceYieldUpgrades: { gold: 2, iron: 1, silver: 0, stones: 3 }
+			resourceYield: { attack: 8, loot: 12, chance: 0 },
+			resourceYieldUpgrades: { attack: 1, loot: 2, chance: 0 }
 		});
 		stored.state.battle.chests = [{ id: 'rebirth-chest', boss: false, level: 10 }];
-		expect(rebirthCost(1)).toEqual({ gold: 1000, iron: 200, silver: 50, stones: 10 });
-		expect(rebirthCost(2)).toEqual({ gold: 2000, iron: 400, silver: 100, stones: 20 });
+		expect(rebirthCost(1)).toEqual({ gold: 1100, iron: 200, silver: 50, stones: 10 });
+		expect(rebirthCost(2)).toEqual({ gold: 1870, iron: 340, silver: 85, stones: 17 });
 
 		const result = await action('rebirth');
 		expect(result.message).toContain('환생 1회 완료');
 		expect(stored.state).toMatchObject({
 			rebirthCount: 1,
-			memoryShards: 4,
+			memoryShards: 5,
 			gold: 0,
 			iron: 0,
 			silver: 0,
@@ -272,8 +297,8 @@ describe('game progression', () => {
 			attack: 10,
 			attackUpgrades: 0,
 			successfulUpgradeCount: 0,
-			resourceYield: { gold: 12.5, iron: 2, silver: 3, stones: 4 },
-			resourceYieldUpgrades: { gold: 2, iron: 1, silver: 0, stones: 3 }
+			resourceYield: { attack: 8, loot: 12, chance: 0 },
+			resourceYieldUpgrades: { attack: 1, loot: 2, chance: 0 }
 		});
 		expect(stored.state.battle.chests).toHaveLength(0);
 		expect(stored.lockUntil).toBe(0);
@@ -282,7 +307,7 @@ describe('game progression', () => {
 	it('applies resource yields to chest contents without boosting hit gold', async () => {
 		await rewardStudy(user, 'initialize-yields');
 		Object.assign(stored.state, {
-			resourceYield: { gold: 10, iron: 100, silver: 100, stones: 100 },
+			resourceYield: { ...stored.state.resourceYield, loot: 100 },
 			battle: {
 				...stored.state.battle,
 				chests: [{ id: 'yield-chest', boss: false, level: 10 }]
@@ -290,18 +315,18 @@ describe('game progression', () => {
 		});
 		expect((await rewardStudy(user, 'yield-hit')).reward.gold).toBe(1);
 
-		const chest = await openChest(user, 'yield-chest');
-		expect(chest.reward).toMatchObject({ gold: 182, iron: 66, silver: 16, stones: 2 });
+		const chest = await openChests(user, 'yield-chest');
+		expect(chest.reward).toMatchObject({ gold: 166, iron: 66, silver: 16, stones: 2 });
 	});
 
 	it('boosts each monster kill reward but keeps hit gold unchanged', async () => {
 		await loadGame(user);
-		stored.state.resourceYield = { gold: 100, iron: 100, silver: 100, stones: 100 };
+		stored.state.resourceYield.loot = 100;
 		stored.state.battle.kind = 'slime';
 		stored.state.battle.hp = 100;
 		expect((await rewardStudy(user, 'plain-hit')).reward.gold).toBe(1);
 		stored.state.battle.hp = 1;
-		expect((await rewardStudy(user, 'slime-boost')).reward.gold).toBe(101);
+		expect((await rewardStudy(user, 'slime-boost')).reward.gold).toBe(51);
 		stored.state.battle.kind = 'mushroom';
 		stored.state.battle.hp = 1;
 		expect((await rewardStudy(user, 'mushroom-boost')).reward.iron).toBe(20);
@@ -316,7 +341,7 @@ describe('game progression', () => {
 
 	it('scales kill rewards using the defeated monster level and preserves fractional rewards', async () => {
 		await loadGame(user);
-		stored.state.resourceYield = { gold: 0, iron: 0, silver: 0, stones: 100 };
+		stored.state.resourceYield.loot = 100;
 		Object.assign(stored.state.battle, { level: 100, kind: 'slime', hp: 1 });
 		expect((await rewardStudy(user, 'high-slime')).reward.gold).toBe(186);
 		Object.assign(stored.state.battle, { level: 100, kind: 'golem', hp: 1 });
@@ -328,12 +353,12 @@ describe('game progression', () => {
 
 	it('pays a scaled boss kill reward once alongside hit gold and a chest', async () => {
 		await loadGame(user);
-		stored.state.resourceYield = { gold: 100, iron: 100, silver: 100, stones: 100 };
+		stored.state.resourceYield.loot = 100;
 		Object.assign(stored.state.battle, { level: 100, kind: 'guardian', boss: true, hp: 1 });
 		roll.mockImplementation(() => 0);
 		const result = await rewardStudy(user, 'boss-scaled');
 		expect(result.reward).toMatchObject({
-			gold: 224,
+			gold: 113,
 			iron: 45,
 			silver: 8,
 			stones: 8,
@@ -358,7 +383,7 @@ describe('game progression', () => {
 				.mockReturnValueOnce(stoneRoll);
 			const result = await rewardStudy(user, `boss-stone-${stoneRoll}`);
 			expect(result.reward).toMatchObject({
-				gold: 32,
+				gold: 17,
 				iron: 6,
 				silver: 1,
 				stones: expectedStones,
@@ -397,9 +422,9 @@ describe('game progression', () => {
 		expect(stored.state.stones).toBe(7);
 	});
 	it('uses only the selected resource and rejects missing materials', async () => {
-		expect(UPGRADE_GAINS.attack).toEqual({ min: 2, max: 6, scale: 1 });
+		expect(UPGRADE_GAINS.attack).toEqual({ min: 1, max: 2, scale: 1 });
 		expect(UPGRADE_GAINS.chance).toEqual({ min: 4, max: 12, scale: 1 });
-		expect(UPGRADE_GAINS.maxHp).toEqual({ min: 2, max: 6, scale: 1 });
+		expect(UPGRADE_GAINS.maxHp).toEqual({ min: 6, max: 12, scale: 1 });
 		await loadGame(user);
 		Object.assign(stored.state, { gold: 200, iron: 20, stones: 0, successRate: 70 });
 		await expect(action('upgrade', 'word', 'combo')).rejects.toMatchObject({ status: 400 });
@@ -408,12 +433,12 @@ describe('game progression', () => {
 		await action('upgrade');
 		expect(stored.state).toMatchObject({
 			gold: 200,
-			iron: 17,
+			iron: 12,
 			stones: 0,
-			comboRate: 0,
+			comboRate: 2,
 			weapon: 1
 		});
-		expect(upgradeCost(5, 'attack')).toEqual({ silver: 0, gold: 0, iron: 18, stones: 0 });
+		expect(upgradeCost(5, 'attack')).toEqual({ silver: 0, gold: 0, iron: 48, stones: 0 });
 		expect(upgradeCost(5, 'combo')).toEqual({ silver: 0, gold: 0, iron: 0, stones: 6 });
 	});
 });
@@ -457,48 +482,48 @@ describe('random rewards and upgrade protection', () => {
 		for (let i = 0; i < 3; i++) await action('upgrade');
 		expect(stored.state).toMatchObject({
 			gold: 500,
-			iron: 41,
+			iron: 26,
 			stones: 3,
 			successRate: 70,
 			attack: 10,
-			comboRate: 0,
+			comboRate: 2,
 			weapon: 0
 		});
 		await action('upgrade', 'word', 'combo');
 		expect(stored.state).toMatchObject({
 			gold: 500,
-			iron: 41,
+			iron: 26,
 			stones: 2,
 			successRate: 70,
 			attack: 10,
-			comboRate: 0
+			comboRate: 2
 		});
 	});
 	it('uses the fixed base, retains charges on failure and resets after either successful upgrade', async () => {
 		await loadGame(user);
 		Object.assign(stored.state, { gold: 10000, iron: 20, stones: 3 });
-		expect(stored.state.successRate).toBe(0);
+		expect(stored.state.successRate).toBe(20);
 		const calls = roll.mock.calls.length;
 		roll.mockReturnValueOnce(3);
 		await action('upgrade', 'word', 'chance');
 		expect(roll.mock.calls.length).toBe(calls + 1);
 		expect(roll).toHaveBeenLastCalledWith(9);
-		expect(stored.state).toMatchObject({ gold: 10000, iron: 20, stones: 3, successRate: 7 });
-		roll.mockReturnValueOnce(7);
+		expect(stored.state).toMatchObject({ gold: 9960, iron: 20, stones: 3, successRate: 27 });
+		roll.mockReturnValueOnce(27);
 		await action('upgrade');
-		expect(stored.state).toMatchObject({ iron: 17, successRate: 7, attack: 10 });
-		roll.mockReturnValueOnce(6).mockReturnValueOnce(0);
+		expect(stored.state).toMatchObject({ iron: 12, successRate: 27, attack: 10 });
+		roll.mockReturnValueOnce(26).mockReturnValueOnce(0);
 		await action('upgrade');
-		expect(stored.state).toMatchObject({ iron: 14, successRate: 0, attack: 12, weapon: 1 });
+		expect(stored.state).toMatchObject({ iron: 4, successRate: 20, attack: 11, weapon: 1 });
 		roll.mockReturnValueOnce(3);
 		await action('upgrade', 'word', 'chance');
-		expect(stored.state).toMatchObject({ gold: 9998, successRate: 7 });
+		expect(stored.state).toMatchObject({ gold: 9916, successRate: 27 });
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(0);
 		await action('upgrade', 'word', 'combo');
 		expect(stored.state).toMatchObject({
 			stones: 2,
-			successRate: 0,
-			comboRate: 1,
+			successRate: 20,
+			comboRate: 6,
 			comboUpgrades: 1,
 			weapon: 2
 		});
@@ -509,29 +534,26 @@ describe('random rewards and upgrade protection', () => {
 		await expect(action('upgrade', 'word', 'chance')).rejects.toMatchObject({ status: 400 });
 		expect(stored.state.gold).toBe(gold);
 	});
-	it('keeps the base at 0 and preserves charged points when the level changes', async () => {
-		expect(baseUpgradeChance(2.34)).toBe(0);
-		expect(baseUpgradeChance(2.3)).toBe(0);
-		expect(baseUpgradeChance(10)).toBe(0);
-		const advanced = { ...user, currentLevel: 2.34 };
-		await beginExploration(advanced);
-		expect((await loadGame(advanced)).successRate).toBe(0);
-		stored.state.successRate = 20;
-		const higher = { ...user, currentLevel: 3.01 };
-		expect(await loadGame(higher)).toMatchObject({ baseSuccessRate: 0, successRate: 20 });
-		expect(await loadGame(higher)).toMatchObject({ baseSuccessRate: 0, successRate: 20 });
-		expect(await loadGame({ ...user, currentLevel: 1.01 })).toMatchObject({
-			baseSuccessRate: 0,
-			successRate: 20
-		});
-		Object.assign(stored.state, { iron: 10 });
-		const form = new FormData();
-		form.set('action', 'upgrade');
-		form.set('kind', 'attack');
-		form.set('revision', String(stored.state.revision));
+	it('raises the base only with shards and keeps charged points', async () => {
+		expect(baseUpgradeChance()).toBe(20);
+		expect(baseUpgradeChance(90)).toBe(100);
+		await beginExploration(user);
+		const higher = { ...user, currentLevel: 9 };
+		expect(await loadGame(higher)).toMatchObject({ baseSuccessRate: 20, successRate: 20 });
+		Object.assign(stored.state, { successRate: 35, memoryShards: 3 });
+		roll.mockReturnValueOnce(1);
+		const bought = await action('memory-upgrade', 'word', 'attack', 'chance');
+		expect(bought.game).toMatchObject({ memoryShards: 2, baseSuccessRate: 31, successRate: 46 });
+		expect(await loadGame(user)).toMatchObject({ baseSuccessRate: 31, successRate: 46 });
+		stored.state.iron = 10;
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(0);
-		await actGame(higher, form);
-		expect(stored.state).toMatchObject({ baseSuccessRate: 0, successRate: 0 });
+		await action('upgrade');
+		expect(stored.state).toMatchObject({ baseSuccessRate: 31, successRate: 31 });
+		stored.state.resourceYield.chance = 80;
+		await expect(action('memory-upgrade', 'word', 'attack', 'chance')).rejects.toMatchObject({
+			status: 400
+		});
+		expect(stored.state.memoryShards).toBe(2);
 	});
 	it.each([0, 1, 2, 3, 4, 5, 6, 7, 8])(
 		'charges by a random 4–12 points without increasing equipment upgrades for roll %i',
@@ -540,7 +562,7 @@ describe('random rewards and upgrade protection', () => {
 			stored.state.gold = 10000;
 			roll.mockReturnValueOnce(value);
 			await action('upgrade', 'word', 'chance');
-			expect(stored.state.successRate).toBe(4 + value);
+			expect(stored.state.successRate).toBe(24 + value);
 			expect(stored.state).toMatchObject({
 				weapon: 0,
 				attackUpgrades: 0,
@@ -551,8 +573,8 @@ describe('random rewards and upgrade protection', () => {
 	);
 	it('increases charging cost with both current probability and weapon level', () => {
 		expect(upgradeCost(0, 'chance', 0).gold).toBe(0);
-		expect(upgradeCost(0, 'chance', 50).gold).toBe(50);
-		expect(upgradeCost(5, 'chance', 50).gold).toBe(60);
+		expect(upgradeCost(0, 'chance', 50).gold).toBe(100);
+		expect(upgradeCost(5, 'chance', 50).gold).toBe(120);
 		for (let rate = 0; rate < 95; rate += 5)
 			expect(upgradeCost(2, 'chance', rate + 5).gold).toBeGreaterThan(
 				upgradeCost(2, 'chance', rate).gold
@@ -573,8 +595,8 @@ describe('random rewards and upgrade protection', () => {
 			delete stored.state[key];
 		expect(await loadGame(user)).toMatchObject({
 			attack: 29,
-			comboRate: 0,
-			successRate: 0,
+			comboRate: 2,
+			successRate: 20,
 			attackUpgrades: 4,
 			comboUpgrades: 0,
 			chanceUpgrades: 0
@@ -592,7 +614,7 @@ describe('persistent monster and treasure chests', () => {
 		expect(normal.hitGold).toBe(5);
 		Object.assign(stored.state.battle, { boss: true, hp: 1 });
 		const boss = await rewardStudy(user, 'boss-income');
-		expect(boss.reward).toMatchObject({ gold: 60, iron: 10, silver: 3, stones: 0, chest: true });
+		expect(boss.reward).toMatchObject({ gold: 35, iron: 10, silver: 3, stones: 0, chest: true });
 		expect(boss.reward.clear).toBe('boss');
 		expect(boss.hitGold).toBe(5);
 		expect((await loadGame(user)).hitGold).toBe(5);
@@ -617,12 +639,24 @@ describe('persistent monster and treasure chests', () => {
 		expect(stored.state.comboCount).toBe(count);
 		expect((await rewardStudy(user, 'fourth')).reward).toMatchObject({ damage: 14, combo: 4 });
 	});
+	it('doubles the whole hit when a due review is answered on the first try', async () => {
+		await beginExploration(user);
+		Object.assign(stored.state.battle, { hp: 100, maxHp: 100 });
+		stored.state.comboRate = 10;
+		const first = await rewardStudy(user, 'review-a', undefined, undefined, true);
+		expect(first.reward).toMatchObject({ damage: 20, weakPoint: true });
+		const second = await rewardStudy(user, 'review-b', undefined, undefined, true);
+		expect(second.reward).toMatchObject({ damage: 24, comboBonus: 4, weakPoint: true });
+		const plain = await rewardStudy(user, 'new-word');
+		expect(plain.reward.damage).toBe(13);
+		expect(plain.reward.weakPoint).toBeUndefined();
+	});
 	it('pays monster-specific resources and rarely drops non-boss chests', async () => {
 		await loadGame(user);
 		stored.state.battle.hp = 1;
 		stored.state.battle.kind = 'slime';
 		const slime = await rewardStudy(user, 'slime-kill');
-		expect(slime.reward).toMatchObject({ clear: 'dungeon', gold: 51, chest: false });
+		expect(slime.reward).toMatchObject({ clear: 'dungeon', gold: 26, chest: false });
 		expect(slime.battle.chests).toHaveLength(0);
 
 		stored.state.battle.hp = 1;
@@ -697,22 +731,22 @@ describe('persistent monster and treasure chests', () => {
 			if (i === 3) roll.mockReturnValueOnce(5).mockReturnValueOnce(0).mockReturnValueOnce(99);
 			await rewardStudy(user, String(i));
 		}
-		expect(stored.state.gold).toBe(52);
+		expect(stored.state.gold).toBe(32);
 		const view = await loadGame(user);
-		expect(view.battle).toMatchObject({ hp: 32, kills: 3 });
+		expect(view.battle).toMatchObject({ hp: 8, kills: 3 });
 		expect(view.battle.chests).toHaveLength(1);
 		expect(view.battle).not.toHaveProperty('opened');
 		roll.mockImplementation((max) => (max === 100 ? 0 : max - 1));
 		const id = view.battle.chests[0].id;
-		const opened = await openChest(user, id);
-		expect(opened.reward).toMatchObject({ gold: 166, iron: 33, stones: 1 });
-		expect(opened.wallet).toMatchObject({ gold: 218, iron: 33, stones: 1 });
+		const opened = await openChests(user, id);
+		expect(opened.reward).toMatchObject({ gold: 83, iron: 33, stones: 1 });
+		expect(opened.wallet).toMatchObject({ gold: 115, iron: 33, stones: 1 });
 		expect(opened.battle.chests).toHaveLength(0);
 		const calls = roll.mock.calls.length;
-		expect((await openChest(user, id)).wallet).toEqual(opened.wallet);
+		expect((await openChests(user, id)).wallet).toEqual(opened.wallet);
 		expect(roll.mock.calls.length).toBe(calls);
-		await expect(openChest(user, 'missing')).rejects.toMatchObject({ status: 404 });
-		await expect(openChest(user, '__proto__')).rejects.toMatchObject({ status: 404 });
+		await expect(openChests(user, 'missing')).rejects.toMatchObject({ status: 404 });
+		await expect(openChests(user, '__proto__')).rejects.toMatchObject({ status: 404 });
 	});
 	it('rolls rare bosses independently of kills and awards a boss chest', async () => {
 		await beginExploration(user);
@@ -722,9 +756,9 @@ describe('persistent monster and treasure chests', () => {
 		stored.state.battle.kind = 'slime';
 		roll.mockReturnValueOnce(5).mockReturnValueOnce(99).mockReturnValueOnce(4);
 		const encounter = await rewardStudy(user, 'rare');
-		expect(encounter.battle).toMatchObject({ boss: true, kind: 'guardian', hp: 128 });
+		expect(encounter.battle).toMatchObject({ boss: true, kind: 'guardian', hp: 96 });
 		const slain = await rewardStudy(user, 'boss');
-		expect(slain.reward).toMatchObject({ damage: 128, clear: 'boss' });
+		expect(slain.reward).toMatchObject({ damage: 96, clear: 'boss' });
 		expect(slain.battle.chests.at(-1)?.boss).toBe(true);
 	});
 	it('has exactly ten boss rolls and all four regular species', () => {
@@ -734,22 +768,22 @@ describe('persistent monster and treasure chests', () => {
 		expect(pickMonster(9)).toBe('guardian');
 		expect(pickMonster(10)).toBe('slime');
 	});
-	it('persists the first random encounter across reloads and doubles boss retaliation', async () => {
+	it('persists the first random encounter across reloads and raises boss retaliation', async () => {
 		roll.mockReturnValueOnce(0);
-		expect((await loadGame(user)).battle).toMatchObject({ boss: true, kind: 'guardian', hp: 128 });
+		expect((await loadGame(user)).battle).toMatchObject({ boss: true, kind: 'guardian', hp: 96 });
 		const calls = roll.mock.calls.length;
 		expect((await loadGame(user)).battle.kind).toBe('guardian');
 		expect(roll.mock.calls.length).toBe(calls);
 		const start = await beginExploration(user);
-		expect((await hurtPlayer(user, start.player!.id, 'wrong', 2.5)).reward.playerDamage).toBe(6);
+		expect((await hurtPlayer(user, start.player!.id, 'wrong', 2.5)).reward.playerDamage).toBe(4);
 	});
 	it('upgrades an existing boss once without changing its wound ratio', async () => {
 		await beginExploration(user);
 		stored.state.combatVersion = 3;
 		Object.assign(stored.state.battle, { boss: true, hp: 60, maxHp: 240 });
-		expect((await loadGame(user)).battle).toMatchObject({ hp: 32, maxHp: 128 });
+		expect((await loadGame(user)).battle).toMatchObject({ hp: 24, maxHp: 96 });
 		await beginExploration(user);
-		expect((await loadGame(user)).battle).toMatchObject({ hp: 32, maxHp: 128 });
+		expect((await loadGame(user)).battle).toMatchObject({ hp: 24, maxHp: 96 });
 	});
 	it('serializes concurrent hits and chest opens without duplicate payout', async () => {
 		await rewardStudy(user, 'a');
@@ -762,10 +796,10 @@ describe('persistent monster and treasure chests', () => {
 		const hit = await rewardStudy(user, 'kill');
 		roll.mockImplementation((max) => max - 1);
 		await Promise.all([
-			openChest(user, hit.battle.chests[0].id),
-			openChest(user, hit.battle.chests[0].id)
+			openChests(user, hit.battle.chests[0].id),
+			openChests(user, hit.battle.chests[0].id)
 		]);
-		expect(stored.state.gold).toBe(209);
+		expect(stored.state.gold).toBe(106);
 		expect(stored.state.iron).toBe(33);
 	});
 	it('does not mutate combat while an upgrade holds the save lock', async () => {
@@ -777,31 +811,32 @@ describe('persistent monster and treasure chests', () => {
 });
 
 describe('random permanent weapon stats', () => {
-	it.each(['combo', 'defense'] as const)(
-		'rolls %s gains from 1.0 to 3.0 in 0.1 steps',
-		async (kind) => {
-			for (let value = 0; value <= 20; value++) {
-				await beginExploration(user);
-				Object.assign(stored.state, { stones: 1, successRate: 100, comboRate: 1.1 });
-				stored.state.armor.defense = 1.1;
-				roll.mockReturnValueOnce(0).mockReturnValueOnce(value);
-				await action('upgrade', 'word', kind);
-				expect(kind === 'combo' ? stored.state.comboRate : stored.state.armor.defense).toBe(
-					(21 + value) / 10
-				);
-				expect(roll).toHaveBeenLastCalledWith(21);
-				stored = undefined;
-			}
+	it.each([
+		['combo', 40, 80],
+		['defense', 150, 250]
+	] as const)('rolls %s gains in 0.1 steps', async (kind, min, max) => {
+		const steps = max - min;
+		for (const value of [0, 1, steps / 2, steps]) {
+			await beginExploration(user);
+			Object.assign(stored.state, { stones: 1, successRate: 100, comboRate: 2 });
+			stored.state.armor.defense = 2;
+			roll.mockReturnValueOnce(0).mockReturnValueOnce(value);
+			await action('upgrade', 'word', kind);
+			expect(kind === 'combo' ? stored.state.comboRate : stored.state.armor.defense).toBe(
+				(20 + min + value) / 10
+			);
+			expect(roll).toHaveBeenLastCalledWith(steps + 1);
+			stored = undefined;
 		}
-	);
-	it('starts combo rate at zero for legacy saves without rerolling upgrades', async () => {
+	});
+	it('starts combo rate at the base rate for legacy saves without rerolling upgrades', async () => {
 		await loadGame(user);
 		stored.state.weapon = 7;
 		delete stored.state.attack;
 		delete stored.state.criticalChance;
 		delete stored.state.comboRate;
-		expect(await loadGame(user)).toMatchObject({ attack: 31, comboRate: 0, comboUpgrades: 0 });
-		expect(await loadGame(user)).toMatchObject({ attack: 31, comboRate: 0, comboUpgrades: 0 });
+		expect(await loadGame(user)).toMatchObject({ attack: 31, comboRate: 2, comboUpgrades: 0 });
+		expect(await loadGame(user)).toMatchObject({ attack: 31, comboRate: 2, comboUpgrades: 0 });
 	});
 	it('caps combo rate and rejects capped upgrades without charging', async () => {
 		expect(COMBO_RATE_CAP).toBe(30);
@@ -815,17 +850,17 @@ describe('random permanent weapon stats', () => {
 		stored.state.successRate = 70;
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(0);
 		await action('upgrade');
-		expect(stored.state).toMatchObject({ attack: 12, comboRate: COMBO_RATE_CAP - 0.7 });
+		expect(stored.state).toMatchObject({ attack: 11, comboRate: COMBO_RATE_CAP - 0.7 });
 		stored.state.successRate = 70;
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(2);
 		await action('upgrade', 'word', 'combo');
-		expect(stored.state).toMatchObject({ attack: 12, comboRate: COMBO_RATE_CAP, stones: 4 });
+		expect(stored.state).toMatchObject({ attack: 11, comboRate: COMBO_RATE_CAP, stones: 4 });
 		await expect(action('upgrade', 'word', 'combo')).rejects.toMatchObject({ status: 400 });
 		expect(stored.state.stones).toBe(4);
 		stored.state.successRate = 70;
-		roll.mockReturnValueOnce(0).mockReturnValueOnce(3);
+		roll.mockReturnValueOnce(0).mockReturnValueOnce(1);
 		await action('upgrade');
-		expect(stored.state).toMatchObject({ attack: 17, comboRate: COMBO_RATE_CAP });
+		expect(stored.state).toMatchObject({ attack: 13, comboRate: COMBO_RATE_CAP });
 		await expect(action('upgrade', 'word', 'unknown')).rejects.toMatchObject({ status: 400 });
 	});
 });
@@ -835,26 +870,26 @@ describe('armor upgrades', () => {
 		await beginExploration(user);
 		Object.assign(stored.state, { iron: 1, silver: 1, stones: 1, comboRate: 75 });
 		expect((await loadGame(user)).comboRate).toBe(COMBO_RATE_CAP);
-		stored.state.armor.defense = 49.8;
+		stored.state.armor.defense = 59.8;
 		stored.state.successRate = 100;
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(4);
 		const hpUpgrade = await action('upgrade', 'word', 'maxHp');
 		expect(hpUpgrade).toMatchObject({
 			effect: { kind: 'upgrade-success' },
-			game: { armor: { maxHp: 106 }, iron: 0, weapon: 0 }
+			game: { armor: { maxHp: 110 }, iron: 0, weapon: 0 }
 		});
-		expect(stored.state.player).toMatchObject({ hp: 100, maxHp: 106 });
+		expect(stored.state.player).toMatchObject({ hp: 100, maxHp: 110 });
 
 		stored.state.successRate = 100;
-		roll.mockReturnValueOnce(0).mockReturnValueOnce(2);
+		roll.mockReturnValueOnce(0).mockReturnValueOnce(1);
 		expect(await action('upgrade', 'word', 'killRecovery')).toMatchObject({
-			game: { armor: { killRecovery: 3 }, silver: 0 }
+			game: { armor: { killRecovery: 2 }, silver: 0 }
 		});
 
 		stored.state.successRate = 100;
 		roll.mockReturnValueOnce(0).mockReturnValueOnce(10);
 		expect(await action('upgrade', 'word', 'defense')).toMatchObject({
-			game: { armor: { defense: 50 }, stones: 0 }
+			game: { armor: { defense: 60 }, stones: 0 }
 		});
 		stored.state.stones = 2;
 		await expect(action('upgrade', 'word', 'defense')).rejects.toMatchObject({ status: 400 });
@@ -865,8 +900,8 @@ describe('armor upgrades', () => {
 		const started = await beginExploration(user);
 		const id = started.player!.id;
 		Object.assign(stored.state.armor, { defense: 50, killRecovery: 3 });
-		expect((await hurtPlayer(user, id, 'wrong', 5)).reward.playerDamage).toBe(4);
-		expect((await handlePass(user, 'pass', 5, id)).reward.playerDamage).toBe(4);
+		expect((await hurtPlayer(user, id, 'wrong', 5)).reward.playerDamage).toBe(3);
+		expect((await handlePass(user, 'pass', 5, id)).reward.playerDamage).toBe(3);
 		expect((await rewardStudy(user, 'hit', id)).reward.playerHealing).toBeUndefined();
 		stored.state.player.hp = 99;
 		stored.state.battle.hp = 1;
@@ -885,7 +920,7 @@ describe('vocabulary-scaled monsters', () => {
 			[100, 960]
 		]) {
 			expect(monsterStats(level).maxHp).toBe(hp);
-			expect(monsterStats(level, true).maxHp).toBe(hp * 4);
+			expect(monsterStats(level, true).maxHp).toBe(hp * 3);
 		}
 	});
 	it.each([
@@ -919,7 +954,7 @@ describe('vocabulary-scaled monsters', () => {
 		expect(monsterStats(20).maxHp).toBe(64);
 		expect(monsterStats(100, true)).toMatchObject({
 			level: 100,
-			maxHp: 3840,
+			maxHp: 2880,
 			rewardMultiplier: 3.7
 		});
 		expect(monsterStats(NaN).level).toBe(10);
@@ -927,20 +962,22 @@ describe('vocabulary-scaled monsters', () => {
 	it('keeps starter and rebirth fights short across all monster tiers', () => {
 		for (let tier = 10; tier <= 100; tier++) {
 			const attack = battleAttack(10, tier);
-			expect(Math.ceil(monsterStats(tier, true).maxHp / attack)).toBeLessThanOrEqual(40);
+			expect(Math.ceil(monsterStats(tier, true).maxHp / attack)).toBeLessThanOrEqual(27);
 			expect(battleAttack(14, tier)).toBeGreaterThan(attack);
 		}
-		expect(incomingDamage(10, false, 0)).toBe(8);
-		expect(incomingDamage(10, true, 0)).toBe(10);
-		expect(incomingDamage(10, true, 50)).toBe(5);
+		expect(incomingDamage(10, false, 0, 0)).toBe(5);
+		expect(incomingDamage(10, true, 0, 0)).toBe(6);
+		expect(incomingDamage(10, true, 50, 0)).toBe(3);
+		expect(incomingDamage(10, false, 10, 0.4)).toBe(4);
+		expect(incomingDamage(10, false, 10, 0.6)).toBe(5);
 	});
 	it('locks the monster tier until death and carries it into the chest', async () => {
 		const advanced = { ...user, currentLevel: 5.7 };
 		expect((await loadGame(advanced)).battle).toMatchObject({ level: 57, hp: 375 });
 		const hit = await rewardStudy(advanced, 'a');
 		expect(hit.reward.gold).toBe(1);
-		expect(hit.battle.hp).toBe(337);
-		expect((await loadGame({ ...user, currentLevel: 9 })).battle.hp).toBe(337);
+		expect(hit.battle.hp).toBe(333);
+		expect((await loadGame({ ...user, currentLevel: 9 })).battle.hp).toBe(333);
 		stored.state.attack = 1200;
 		roll.mockReturnValueOnce(99).mockReturnValueOnce(0);
 		const kill = await rewardStudy({ ...user, currentLevel: 9 }, 'b');
@@ -948,9 +985,9 @@ describe('vocabulary-scaled monsters', () => {
 		const chest = kill.battle.chests[0];
 		expect(chest.level).toBe(57);
 		roll.mockImplementation((max) => (max === 100 ? 19 : 0));
-		const opened = await openChest({ ...user, currentLevel: 10 }, chest.id);
-		expect(opened.reward).toMatchObject({ gold: 170, iron: 34, stones: 2 });
-		const replay = await openChest(user, chest.id);
+		const opened = await openChests({ ...user, currentLevel: 10 }, chest.id);
+		expect(opened.reward).toMatchObject({ gold: 85, iron: 34, stones: 2 });
+		const replay = await openChests(user, chest.id);
 		expect(replay.wallet).toEqual(opened.wallet);
 	});
 	it('preserves legacy wounded monsters and uses current chest payouts', async () => {
@@ -962,8 +999,8 @@ describe('vocabulary-scaled monsters', () => {
 			hp: 22
 		});
 		roll.mockImplementation((max) => max - 1);
-		expect((await openChest({ ...user, currentLevel: 8 }, 'legacy')).reward).toMatchObject({
-			gold: 166,
+		expect((await openChests({ ...user, currentLevel: 8 }, 'legacy')).reward).toMatchObject({
+			gold: 83,
 			iron: 33,
 			stones: 1
 		});
@@ -977,11 +1014,11 @@ describe('continuous exploration health', () => {
 		await hurtPlayer(user, start.player!.id, 'fatal-with-chest', 1);
 		stored.state.battle.chests = [{ id: 'rest-chest', boss: false, level: 10 }];
 		const recoverAt = stored.state.player.recoverAt;
-		const opened = await openChest(user, 'rest-chest');
-		expect(opened.reward.gold).toBe(166);
+		const opened = await openChests(user, 'rest-chest');
+		expect(opened.reward.gold).toBe(83);
 		expect(opened.player).toMatchObject({ hp: 0, recoverAt });
 		const calls = roll.mock.calls.length;
-		expect((await openChest(user, 'rest-chest')).wallet).toEqual(opened.wallet);
+		expect((await openChests(user, 'rest-chest')).wallet).toEqual(opened.wallet);
 		expect(roll.mock.calls.length).toBe(calls);
 		await expect(beginExploration(user)).rejects.toMatchObject({ status: 429 });
 	});
@@ -997,23 +1034,77 @@ describe('continuous exploration health', () => {
 			await hurtPlayer(user, id, 'injury', 5);
 			vi.mocked(model.updateOne).mockClear();
 			clock.mockReturnValue(at + 59999);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(92);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(95);
 			expect(model.updateOne).not.toHaveBeenCalled();
 			clock.mockReturnValue(at + 60000);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(94);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(94);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(97);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(97);
 			expect(model.updateOne).toHaveBeenCalledTimes(1);
 			clock.mockReturnValue(at + 150000);
-			expect((await loadGame(user)).player!.hp).toBe(96);
+			expect((await loadGame(user)).player!.hp).toBe(99);
 			clock.mockReturnValue(at + 180000);
-			expect((await beginExploration(user)).player!.hp).toBe(98);
+			expect((await beginExploration(user)).player!.hp).toBe(100);
 			clock.mockReturnValue(at + 3600000);
 			expect((await refreshPlayer(user, id)).player!.hp).toBe(100);
 			await hurtPlayer(user, id, 'new-injury', 5);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(92);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(95);
 		} finally {
 			clock.mockRestore();
 		}
+	});
+	it('gives back the damage and combo of a miss that is accepted later, once', async () => {
+		const id = (await beginExploration(user)).player!.id;
+		stored.state.comboCount = 4;
+		stored.state.battle.hp = stored.state.battle.maxHp = 500;
+		const missed = await hurtPlayer(user, id, 'x', 5);
+		expect(missed).toMatchObject({ comboCount: 0 });
+		expect(missed.player!.hp).toBeLessThan(100);
+		const accepted = await rewardStudy(user, `${id}:x`, id);
+		expect(accepted).toMatchObject({ comboCount: 5, player: { hp: 100 } });
+		expect(accepted.reward).toMatchObject({
+			refunded: true,
+			playerHealing: missed.reward.playerDamage
+		});
+		stored.state.player.hp = 50;
+		const replay = await rewardStudy(user, `${id}:x`, id);
+		expect(replay.player!.hp).toBe(50);
+		expect(replay.reward.refunded).toBeUndefined();
+	});
+	it('revives the run when the miss that ended it is accepted', async () => {
+		const id = (await beginExploration(user)).player!.id;
+		stored.state.battle.hp = stored.state.battle.maxHp = 500;
+		stored.state.player.hp = 1;
+		expect((await hurtPlayer(user, id, 'x', 5)).player).toMatchObject({ hp: 0 });
+		await expect(rewardStudy(user, `${id}:other`, id)).rejects.toMatchObject({ status: 429 });
+		await expect(readExploration(user, id)).rejects.toMatchObject({ status: 429 });
+		await expect(readExploration(user, id, false, true)).resolves.toBeDefined();
+		const revived = await rewardStudy(user, `${id}:x`, id);
+		expect(revived.player).toMatchObject({ id, hp: 1 });
+		expect(revived.player!.recoverAt).toBeUndefined();
+	});
+	it('summarizes the run and starts the next one empty', async () => {
+		const start = await beginExploration(user);
+		const id = start.player!.id;
+		stored.state.bestCombo = 1;
+		stored.state.battle.hp = 1;
+		await rewardStudy(user, 'a', id);
+		await rewardStudy(user, 'b', id, undefined, false, true);
+		await rewardStudy(user, 'b', id, undefined, false, true);
+		await hurtPlayer(user, id, 'x', 1);
+		stored.state.player.hp = 1;
+		const dead = await hurtPlayer(user, id, 'z', 1);
+		expect(dead.player!.run).toEqual({
+			correct: 2,
+			kills: 1,
+			bosses: 0,
+			reviews: 1,
+			bestCombo: 2,
+			isRecord: true
+		});
+		expect((await loadGame(user)).player!.run).toEqual(dead.player!.run);
+		stored.state.player.recoverAt = Date.now() - 1;
+		expect((await beginExploration(user)).player!.run).toMatchObject({ correct: 0, bestCombo: 0 });
+		expect(stored.state.bestCombo).toBe(2);
 	});
 	it('never passively heals exhaustion or permits early reentry', async () => {
 		const start = await beginExploration(user);
@@ -1033,10 +1124,10 @@ describe('continuous exploration health', () => {
 		const start = await beginExploration(user);
 		const id = start.player!.id;
 		expect(start.player!.hp).toBe(100);
-		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(96);
-		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(96);
-		expect((await beginExploration(user)).player).toMatchObject({ id, hp: 96, maxHp: 100 });
-		for (let i = 0; i < 12; i++) await hurtPlayer(user, id, `hit-${i}`, 10);
+		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(97);
+		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(97);
+		expect((await beginExploration(user)).player).toMatchObject({ id, hp: 97, maxHp: 100 });
+		for (let i = 0; i < 20; i++) await hurtPlayer(user, id, `hit-${i}`, 10);
 		expect((await loadGame(user)).player!.hp).toBe(0);
 		await expect(readExploration(user, id)).rejects.toBeDefined();
 		await expect(rewardStudy(user, 'dead', id)).rejects.toBeDefined();
@@ -1063,9 +1154,9 @@ describe('continuous exploration health', () => {
 			expect(first.reward).toMatchObject({
 				healing: 0,
 				playerCritical: false,
-				playerDamage: boss ? 6 : 4
+				playerDamage: boss ? 4 : 3
 			});
-			expect(first.player!.hp).toBe(boss ? 94 : 96);
+			expect(first.player!.hp).toBe(boss ? 96 : 97);
 			await handlePass(user, `${id}:pass`, 2.4, id);
 			expect(stored.state.player.hp).toBe(first.player!.hp);
 			stored.state.player.hp = 1;
@@ -1079,7 +1170,7 @@ describe('continuous exploration health', () => {
 		await rewardStudy(user, 'a');
 		await rewardStudy(user, 'b');
 		expect((await handlePass(user, 'skip', 1.1)).reward.healing).toBe(0);
-		expect((await handlePass(user, 'skip2', 10)).battle.hp).toBe(12);
+		expect((await handlePass(user, 'skip2', 10)).battle.hp).toBe(11);
 	});
 	it('migrates fractional snapshots and buffs HP once while keeping wound ratio and chest tier', async () => {
 		await rewardStudy(user, 'a');
@@ -1096,7 +1187,7 @@ describe('continuous exploration health', () => {
 });
 
 describe('silver and hit income upgrades', () => {
-	it('starts at one, consumes only silver, rolls 1–3 gains and resets charge on success', async () => {
+	it('starts at one, consumes only silver, rolls 3–5 gains and resets charge on success', async () => {
 		await beginExploration(user);
 		expect((await rewardStudy(user, 'first')).reward.gold).toBe(1);
 		Object.assign(stored.state, { silver: 10, successRate: 100 });
@@ -1112,17 +1203,17 @@ describe('silver and hit income upgrades', () => {
 		expect(stored.state).toMatchObject({
 			...before,
 			silver: 9,
-			hitGold: 2,
-			successRate: 0,
+			hitGold: 4,
+			successRate: 20,
 			incomeUpgrades: 1
 		});
 		stored.state.successRate = 100;
 		roll.mockReturnValueOnce(99).mockReturnValueOnce(2);
 		await action('upgrade', 'word', 'income');
-		expect(stored.state).toMatchObject({ hitGold: 5, silver: 6, successRate: 0 });
-		expect((await rewardStudy(user, 'second')).reward.gold).toBe(5);
+		expect(stored.state).toMatchObject({ hitGold: 9, silver: 6, successRate: 20 });
+		expect((await rewardStudy(user, 'second')).reward.gold).toBe(9);
 		expect((await rewardStudy(user, 'second')).reward.gold).toBe(0);
-		expect((await loadGame(user)).hitGold).toBe(5);
+		expect((await loadGame(user)).hitGold).toBe(9);
 	});
 	it('keeps income and charge on failure and never charges insufficient silver', async () => {
 		await beginExploration(user);
@@ -1130,7 +1221,7 @@ describe('silver and hit income upgrades', () => {
 		await action('upgrade', 'word', 'income');
 		expect(stored.state).toMatchObject({
 			silver: 0,
-			successRate: 10,
+			successRate: 20,
 			hitGold: 1,
 			incomeUpgrades: 0
 		});
@@ -1151,26 +1242,40 @@ describe('silver and hit income upgrades', () => {
 		expect(chestMaterialAmount(50, CHEST_STONE_GOLD_DIVISOR, 19)).toBe(2);
 		expect(chestMaterialAmount(50, CHEST_STONE_GOLD_DIVISOR, 20)).toBe(1);
 	});
-	it('uses identical chest loot for normal and boss chests, and replays without paying twice', async () => {
+	it('opens one chest at a time in order unless asked for all', async () => {
+		await beginExploration(user);
+		stored.state.battle.chests = ['a', 'b', 'c'].map((id) => ({ id, boss: false, level: 10 }));
+		const first = await openChests(user, 'first');
+		expect(first.reward.openedChests).toBe(1);
+		expect(first.battle.chests.map(({ id }) => id)).toEqual(['b', 'c']);
+		expect((await openChests(user, 'first')).battle.chests).toHaveLength(2);
+		expect((await openChests(user, 'rest', true)).reward.openedChests).toBe(2);
+		expect(stored.state.battle.chests).toHaveLength(0);
+	});
+	it('opens every chest at once with equal normal and boss loot, and never pays twice', async () => {
 		await beginExploration(user);
 		stored.state.battle.chests = [
 			{ id: 'normal', boss: false, level: 10 },
 			{ id: 'boss', boss: true, level: 10 }
 		];
 		roll.mockImplementation((max) => (max === 100 ? 0 : max - 1));
-		const opened = await openChest(user, 'normal');
-		expect(opened.reward).toMatchObject({ gold: 166, iron: 33, silver: 8, stones: 1 });
-		const calls = roll.mock.calls.length;
-		expect((await openChest(user, 'normal')).wallet).toEqual(opened.wallet);
-		expect(roll.mock.calls.length).toBe(calls);
-		expect((await openChest(user, 'boss')).reward).toMatchObject({
+		const opened = await openChests(user, 'opening', true);
+		expect(opened.reward).toMatchObject({
 			gold: 166,
-			iron: 33,
-			silver: 8,
-			stones: 1
+			iron: 66,
+			silver: 16,
+			stones: 2,
+			openedChests: 2
 		});
-		expect(stored.state.silver).toBe(16);
-		expect(stored.state.stones).toBe(2);
+		expect(opened.battle.chests).toHaveLength(0);
+		expect(opened.wallet).toEqual({ gold: 166, iron: 66, silver: 16, stones: 2 });
+		const calls = roll.mock.calls.length;
+		expect(await openChests(user, 'opening')).toMatchObject({
+			reward: opened.reward,
+			wallet: opened.wallet
+		});
+		expect(roll.mock.calls.length).toBe(calls);
+		await expect(openChests(user, 'another')).rejects.toMatchObject({ status: 404 });
 	});
 	it('gives existing saves a one-gold default income and zero silver without changing materials', async () => {
 		await beginExploration(user);
@@ -1187,15 +1292,11 @@ describe('silver and hit income upgrades', () => {
 			stones: 2
 		});
 	});
-	it('caps battle.opened history to the most recent 20 chests', async () => {
+	it('caps battle.opened history to the most recent 20 openings', async () => {
 		await beginExploration(user);
-		stored.state.battle.chests = Array.from({ length: 25 }, (_, i) => ({
-			id: `chest-${i}`,
-			boss: false,
-			level: 10
-		}));
 		for (let i = 0; i < 25; i += 1) {
-			await openChest(user, `chest-${i}`);
+			stored.state.battle.chests = [{ id: `chest-${i}`, boss: false, level: 10 }];
+			await openChests(user, `chest-${i}`);
 		}
 		expect(Object.keys(stored.state.battle.opened)).toHaveLength(20);
 		expect(stored.state.battle.opened['chest-0']).toBeUndefined();

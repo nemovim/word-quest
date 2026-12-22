@@ -1,14 +1,18 @@
 import type { MonsterKind } from '$lib/shared/types/combat.type';
 export const WINDOW_MS = 12 * 60 * 60 * 1000;
-export const COMBAT_PERCENT_CAP = 50;
+export const COMBAT_PERCENT_CAP = 60;
 export const COMBO_RATE_CAP = 30;
+export const BASE_COMBO_RATE = 2;
+export const BASE_ATTACK = 10;
+/** Rest after exhaustion before the next run. */
+export const RECOVERY_MS = 10 * 60 * 1000;
+/** Damage multiplier for a due review answered correctly on the first try. */
+export const REVIEW_DAMAGE = 2;
 export const NORMAL_CHEST_DROP_CHANCE = 5;
 export const GOLEM_STONE_DROP_CHANCE = 40;
 export const CHEST_STONE_GOLD_DIVISOR = 30;
 export const CHEST_COMMON_RESOURCE_BOOST = 10 / 3;
-export const RESOURCE_YIELD_UPGRADE_GAINS = { min: 5, max: 15, scale: 10 };
-export const RESOURCE_YIELD_UPGRADE_COST = (level: number) => level + 1;
-export const REBIRTH_BASE_COST = { gold: 1000, iron: 200, silver: 50, stones: 10 };
+export const REBIRTH_BASE_COST = { gold: 1100, iron: 200, silver: 50, stones: 10 };
 export const RESOURCE_YIELD_KINDS = ['gold', 'iron', 'silver', 'stones'] as const;
 export type ResourceYieldKind = (typeof RESOURCE_YIELD_KINDS)[number];
 export const RESOURCE_YIELD_NAMES: Record<ResourceYieldKind, string> = {
@@ -17,8 +21,23 @@ export const RESOURCE_YIELD_NAMES: Record<ResourceYieldKind, string> = {
 	silver: '은',
 	stones: '강화석'
 };
-export function isResourceYieldKind(value: unknown): value is ResourceYieldKind {
-	return typeof value === 'string' && RESOURCE_YIELD_KINDS.some((kind) => kind === value);
+/** Permanent upgrades bought with memory shards, in percent. */
+export const MEMORY_UPGRADE_KINDS = ['attack', 'loot', 'chance'] as const;
+export type MemoryUpgradeKind = (typeof MEMORY_UPGRADE_KINDS)[number];
+export const MEMORY_UPGRADE_NAMES: Record<MemoryUpgradeKind, string> = {
+	attack: '공격력',
+	loot: '자원 획득량',
+	chance: '기본 성공률'
+};
+export const MEMORY_UPGRADE_GAINS: Record<MemoryUpgradeKind, { min: number; max: number }> = {
+	attack: { min: 5, max: 10 },
+	loot: { min: 5, max: 10 },
+	chance: { min: 10, max: 15 }
+};
+export const rebirthShards = (rebirth: number) => rebirth * 2;
+export const memoryUpgradeCost = (level: number) => level + 1;
+export function isMemoryUpgradeKind(value: unknown): value is MemoryUpgradeKind {
+	return typeof value === 'string' && MEMORY_UPGRADE_KINDS.some((kind) => kind === value);
 }
 export function vocabularyUpgradeLimit(currentLevel: number): number {
 	return Math.max(0, Math.floor(Number.isFinite(currentLevel) ? currentLevel * 10 : 0));
@@ -33,18 +52,21 @@ export function availableUpgradeLimit(currentLevel: number, rebirthCount: number
 	return Math.min(vocabularyUpgradeLimit(currentLevel), rebirthUpgradeTarget(rebirthCount));
 }
 const chanceGain = { min: 4, max: 12, scale: 1 };
-const maxHpGain = { min: 2, max: 6, scale: 1 };
-const attackGain = { min: 2, max: 6, scale: 1 };
-const incomeGain = { min: 1, max: 3, scale: 1 };
-const comboGain = { min: 10, max: 30, scale: 10 };
+// The rarer the material (iron < silver < stones), the more one success is worth.
+const maxHpGain = { min: 6, max: 12, scale: 1 };
+const attackGain = { min: 1, max: 2, scale: 1 };
+const incomeGain = { min: 3, max: 5, scale: 1 };
+const recoveryGain = { min: 1, max: 2, scale: 1 };
+const comboGain = { min: 40, max: 80, scale: 10 };
+const defenseGain = { min: 150, max: 250, scale: 10 };
 export const UPGRADE_GAINS = {
 	chance: chanceGain,
 	attack: attackGain,
 	income: incomeGain,
 	combo: comboGain,
 	maxHp: maxHpGain,
-	killRecovery: incomeGain,
-	defense: comboGain
+	killRecovery: recoveryGain,
+	defense: defenseGain
 };
 export type UpgradeKind = keyof typeof UPGRADE_GAINS;
 
@@ -54,9 +76,9 @@ export function isUpgradeKind(value: unknown): value is UpgradeKind {
 
 export function upgradeCost(level: number, kind: UpgradeKind = 'attack', chance = 0) {
 	return {
-		gold: kind === 'chance' ? chance + level * 2 : 0,
+		gold: kind === 'chance' ? (chance + level * 2) * 2 : 0,
 		silver: kind === 'income' || kind === 'killRecovery' ? 2 * level + 1 : 0,
-		iron: kind === 'attack' ? 3 * (level + 1) : kind === 'maxHp' ? level + 1 : 0,
+		iron: kind === 'attack' ? 8 * (level + 1) : kind === 'maxHp' ? level + 1 : 0,
 		stones: kind === 'combo' || kind === 'defense' ? level + 1 : 0
 	};
 }
@@ -65,12 +87,14 @@ export function upgradeChance(rate: number, kind: UpgradeKind): number {
 	return Math.min(100, Math.max(0, rate));
 }
 
+// Each rebirth adds 70% of the first cost, which keeps the time between rebirths roughly even.
 export function rebirthCost(nextRebirth: number) {
+	const scaled = (base: number) => Math.round((base * (7 * nextRebirth + 3)) / 10);
 	return {
-		gold: REBIRTH_BASE_COST.gold * nextRebirth,
-		iron: REBIRTH_BASE_COST.iron * nextRebirth,
-		silver: REBIRTH_BASE_COST.silver * nextRebirth,
-		stones: REBIRTH_BASE_COST.stones * nextRebirth
+		gold: scaled(REBIRTH_BASE_COST.gold),
+		iron: scaled(REBIRTH_BASE_COST.iron),
+		silver: scaled(REBIRTH_BASE_COST.silver),
+		stones: scaled(REBIRTH_BASE_COST.stones)
 	};
 }
 
@@ -88,7 +112,6 @@ export function monsterLevel(vocabularyLevel: number): number {
 export function wordCombatAmount(level: number, multiplier: number): number {
 	return Math.floor(Math.min(10, Math.max(1, Number.isFinite(level) ? level : 1)) * multiplier);
 }
-// Scale the existing growth curve to 32% of its original health.
 const MONSTER_HP_EXPONENT = Math.log(29) / Math.log(9);
 
 export function monsterStats(monsterLevel: number, boss = false) {
@@ -101,7 +124,7 @@ export function monsterStats(monsterLevel: number, boss = false) {
 	const maxHp = Math.round((100 + Math.round(2900 * levelProgress ** MONSTER_HP_EXPONENT)) * 0.32);
 	return {
 		level,
-		maxHp: maxHp * (boss ? 4 : 1),
+		maxHp: maxHp * (boss ? 3 : 1),
 		rewardMultiplier: Math.round((1 + growth * 0.3) * 1e12) / 1e12
 	};
 }
@@ -121,19 +144,22 @@ export function pickMonster(roll: number): MonsterKind {
 	];
 }
 
-export function baseUpgradeChance(_vocabularyLevel: number, rebirthCount = 0): number {
-	return Math.min(100, Math.max(0, Math.floor(rebirthCount)));
+export function baseUpgradeChance(bonusPercent = 0): number {
+	return Math.min(100, 20 + bonusPercent);
 }
 
 // Keep the starter weapon useful after rebirth, including at high vocabulary levels.
-export function battleAttack(weapon: number, level: number) {
-	const base = Math.max(10, Math.ceil(monsterStats(level).maxHp / 10));
-	return base + Math.round((weapon - 10) * Math.sqrt(base / 10));
+export function battleAttack(weapon: number, level: number, bonusPercent = 0) {
+	const base = Math.max(BASE_ATTACK, Math.ceil(monsterStats(level).maxHp / 9));
+	return Math.round(
+		(base + (weapon - BASE_ATTACK) * Math.sqrt(base / BASE_ATTACK)) * (1 + bonusPercent / 100)
+	);
 }
 export function damageCap(boss: boolean) {
-	return boss ? 10 : 8;
+	return boss ? 6 : 5;
 }
-export function incomingDamage(difficulty: number, boss: boolean, defense: number) {
-	const raw = Math.round(wordCombatAmount(difficulty, boss ? 3 : 2) * 0.9);
-	return Math.max(1, Math.round(Math.min(raw, damageCap(boss)) * (1 - defense / 100)));
+/** `roll` in [0, 1) rounds the fraction up or down, so small defense gains still count on average. */
+export function incomingDamage(difficulty: number, boss: boolean, defense: number, roll: number) {
+	const raw = Math.min(wordCombatAmount(difficulty, boss ? 3 : 2) * 0.54, damageCap(boss));
+	return Math.max(1, Math.floor(raw * (1 - defense / 100) + roll));
 }

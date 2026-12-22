@@ -13,7 +13,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 	try {
 		const { sessionId, actionId, practice, ...payload } = await parseCheckPayload(request);
 		const [exploration, word] = await Promise.all([
-			readExploration(locals.user, sessionId, practice),
+			readExploration(locals.user, sessionId, practice, payload.recheck),
 			getVocaById(payload.vocaId)
 		]);
 		let latestUser = locals.user;
@@ -27,12 +27,19 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 			},
 			word
 		);
-		// A synonym that does not fit the sentence is a free retry: no damage.
+		// A synonym that does not fit the sentence is a free retry, and a recheck was already paid for.
 		const combat =
-			practice || (result.status === 'wrong' && result.isSynonym)
+			practice || (result.status === 'wrong' && (result.isSynonym || payload.recheck))
 				? null
 				: result.status === 'correct'
-					? await rewardStudy(latestUser, `${sessionId}:${actionId}`, sessionId, exploration)
+					? await rewardStudy(
+							latestUser,
+							`${sessionId}:${actionId}`,
+							sessionId,
+							exploration,
+							result.isReviewHit,
+							result.isReview
+						)
 					: result.status === 'pass'
 						? await handlePass(
 								locals.user,
@@ -48,8 +55,10 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 								word.difficultyLevel ?? 1,
 								exploration
 							);
+		const exhausted = !practice && (combat ?? exploration.state)?.player?.hp === 0;
+		// While the answer can still be rechecked, the result stays open and the answer hidden.
 		const answer =
-			result.status === 'wrong' && combat?.player?.hp === 0
+			result.status === 'wrong' && exhausted && !result.canRecheck
 				? await passQuizAnswer(
 						{
 							...payload,

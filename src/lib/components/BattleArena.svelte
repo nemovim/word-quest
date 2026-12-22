@@ -49,7 +49,7 @@
 	{#key eventId}
 		<div
 			class="impact-stage"
-			class:combo={!!reward?.combo}
+			class:combo={!!reward?.combo || !!reward?.weakPoint}
 			class:hit={!!reward?.damage}
 			class:attacking={!!reward?.playerDamage}
 		>
@@ -71,7 +71,8 @@
 							></i>{/each}
 					</div>{/if}
 				<b class="damage" aria-hidden="true"
-					>{#if reward.combo}<small>{reward.combo}연계 · 추가 피해 +{reward.comboBonus}</small
+					>{#if reward.weakPoint}<small>급소!</small>{/if}{#if reward.combo}<small
+							>{reward.combo}연계 · 추가 피해 +{reward.comboBonus}</small
 						>{/if}−{reward.damage}</b
 				>
 			{:else if reward?.healing}
@@ -79,12 +80,7 @@
 			{/if}
 		</div>
 	{/key}
-	<div class="health" class:low={shown.hp > 0 && percent <= 25} class:empty={shown.hp === 0}>
-		<div class="hp-label">
-			<span class="hp-state"
-				>{defeated ? '격파 완료' : percent <= 25 ? '체력 위험' : '몬스터 체력'}</span
-			><span><b>{shown.hp.toLocaleString()}</b> / {shown.maxHp.toLocaleString()}</span>
-		</div>
+	<div class="health">
 		<div
 			class="game-bar track"
 			role="progressbar"
@@ -98,6 +94,7 @@
 				style={`width:${percent}%`}
 			></span><span class="ticks"></span>
 			{#key eventId}{#if reward?.damage}<span class="bar-impact"></span>{/if}{/key}
+			<b class="amount">{shown.hp.toLocaleString()} / {shown.maxHp.toLocaleString()}</b>
 		</div>
 	</div>
 </div>
@@ -119,7 +116,7 @@
 	}
 
 	.arena {
-		--bar-color: var(--success);
+		--bar-color: var(--gold);
 		display: grid;
 		grid-template-columns: 5.75rem minmax(0, 1fr);
 		grid-template-rows: 1fr 1fr;
@@ -128,7 +125,6 @@
 		padding: var(--spacing-2) var(--spacing-3);
 	}
 	.arena.boss {
-		--bar-color: var(--danger);
 		background: var(--gold-soft);
 		box-shadow: inset 0 0 0 2px var(--gold);
 	}
@@ -153,10 +149,6 @@
 	}
 	h2 {
 		font-size: var(--text-lg);
-	}
-	.hp-state {
-		font-size: var(--text-xs);
-		font-weight: var(--weight-bold);
 	}
 	.impact-stage {
 		grid-column: 1;
@@ -292,23 +284,20 @@
 		align-self: start;
 		width: 100%;
 	}
-	.hp-label {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.1rem 0.4rem;
-		justify-content: space-between;
-		align-items: center;
+	.amount {
+		position: absolute;
+		inset: 0;
+		color: var(--text);
 		font-size: var(--text-xs);
-		color: var(--text-soft);
-		margin: 0 0.1rem 0.25rem;
+		line-height: var(--bar-height);
+		text-align: center;
 		font-variant-numeric: tabular-nums;
-	}
-	.hp-label b {
-		color: var(--primary);
-		font-size: 0.85rem;
+		text-shadow:
+			0 0 3px var(--surface),
+			0 0 3px var(--surface);
 	}
 	.track {
-		--bar-height: 0.85rem;
+		--bar-height: 1.25rem;
 		position: relative;
 	}
 	.fill,
@@ -340,12 +329,6 @@
 		inset: 0;
 		background: #fff1bb;
 		animation: bar-hit 0.35s both;
-	}
-	.low {
-		--bar-color: var(--danger);
-	}
-	.empty .hp-label {
-		color: var(--primary);
 	}
 	@media (max-width: 42rem), (max-height: 500px) {
 		.arena {

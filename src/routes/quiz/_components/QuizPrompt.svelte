@@ -1,15 +1,16 @@
 <script lang="ts">
+	import QuizHeader from './QuizHeader.svelte';
+
 	import type { QuizEncounter } from '$lib/shared/types/quiz.type';
-	import type { QuizAnswerReview, QuizResult, WrongResult } from '../quiz-result';
+	import type { QuizResult, WrongResult } from '../quiz-result';
 
 	import FilledSentence from '$lib/components/FilledSentence.svelte';
-	import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 	import { QUIZ_REPORT_ISSUES, type QuizReportIssue } from '$lib/shared/types/quiz-report.type';
 	import { splitQuizTemplate } from '$lib/shared/utils/answer.util';
 
 	let {
 		encounter,
-		passDamage,
+		combat,
 		onReport,
 		wrongResult,
 		isSolved,
@@ -21,7 +22,7 @@
 		onPass
 	}: {
 		encounter: QuizEncounter;
-		passDamage: number;
+		combat: boolean;
 		onReport: (issues: QuizReportIssue[], details: string) => Promise<void>;
 		wrongResult: WrongResult | null;
 		isSolved: boolean;
@@ -32,8 +33,8 @@
 		onCheck: (
 			answerText: string,
 			passOnWrong: boolean,
-			review?: QuizAnswerReview,
-			misses?: number
+			wrongAttempts: number,
+			recheck?: boolean
 		) => Promise<QuizResult>;
 		onPass: () => Promise<void>;
 	} = $props();
@@ -64,6 +65,7 @@
 	});
 	let actions = $state<HTMLFormElement>();
 	let wrongAttemptCount = $state(0);
+	let isReviewing = $state(false);
 	const maxWrongAttempts = 5;
 	let lastSubmittedAnswer = $state('');
 	let localErrorMessage = $state('');
@@ -91,7 +93,6 @@
 	let lastExampleId = $state('');
 
 	const answerParts = $derived(splitQuizTemplate(encounter.answerTemplate));
-	const hasNewAnswer = $derived(answerText.trim() !== '');
 	const canReviewPrevious = $derived(
 		wrongResult?.canRecheck === true && lastSubmittedAnswer !== ''
 	);
@@ -118,7 +119,7 @@
 			answerInput?.focus({ preventScroll: true });
 	});
 
-	async function submitAnswer(review?: QuizAnswerReview): Promise<void> {
+	async function submitAnswer(): Promise<void> {
 		const submittedAnswer = answerText.trim();
 		if (submittedAnswer === '') {
 			localErrorMessage = '답을 먼저 입력해 주세요.';
@@ -133,7 +134,6 @@
 			const result = await onCheck(
 				submittedAnswer,
 				wrongAttemptCount + 1 >= maxWrongAttempts,
-				review,
 				wrongAttemptCount
 			);
 			if (result.status === 'wrong') {
@@ -165,16 +165,14 @@
 	}
 
 	async function requestAnswerReview(): Promise<void> {
-		if (hasNewAnswer) {
-			await submitAnswer('new');
-			return;
-		}
-		if (!canReviewPrevious) return;
 		localErrorMessage = '';
+		isReviewing = true;
 		try {
-			await onCheck(lastSubmittedAnswer, false, 'previous', Math.max(0, wrongAttemptCount - 1));
+			await onCheck(lastSubmittedAnswer, false, Math.max(0, wrongAttemptCount - 1), true);
 		} catch {
 			// parent callback already set the visible error state
+		} finally {
+			isReviewing = false;
 		}
 	}
 
@@ -251,7 +249,17 @@
 
 <svelte:window onkeydown={handleAnswerKeydown} />
 
-<section class="game-card stack prompt-panel" aria-label="예문 빈칸 퀴즈">
+<QuizHeader {encounter} {combat}>
+	{#if reportSent}
+		<small class="caption">신고를 접수했어요.</small>
+	{:else if !isReportOpen}
+		<button type="button" class="text-button" onclick={() => (isReportOpen = true)}
+			>문제 신고</button
+		>
+	{/if}
+</QuizHeader>
+
+<section class="game-card compact stack prompt-panel" aria-label="예문 빈칸 퀴즈">
 	<p>
 		<FilledSentence template={encounter.promptTemplate} fillText={encounter.promptFillText} />
 	</p>
@@ -278,71 +286,49 @@
 			>{/if}{answerParts.after}
 	</p>
 
-	<div class="report-area">
-		{#if !isSolved && !isReportOpen && encounter.answerLang === LANGUAGE_CODES.EN && (hasNewAnswer || canReviewPrevious)}
-			<button
-				type="button"
-				class="text-button review"
-				onclick={requestAnswerReview}
-				disabled={isSubmitting}
-			>
-				{hasNewAnswer ? 'AI로 답안 확인' : '답안 재검토'}
-			</button>
-		{/if}
-		{#if reportSent}
-			<small class="caption">신고를 접수했어요.</small>
-		{:else if !isReportOpen}
-			<button type="button" class="text-button" onclick={() => (isReportOpen = true)}>
-				문제 신고
-			</button>
-		{:else}
-			<form class="game-inset stack report-form" aria-busy={isReporting} onsubmit={submitReport}>
-				<fieldset>
-					<legend>문제 유형 (복수 선택 가능)</legend>
-					<div class="issue-options">
-						{#each reportIssueOptions as option (option.value)}
-							<label>
-								<input
-									type="checkbox"
-									value={option.value}
-									bind:group={selectedIssues}
-									disabled={isReporting}
-								/>
-								<span>{option.label}</span>
-							</label>
-						{/each}
-					</div>
-				</fieldset>
-				<label class="field">
-					<span>상세 설명 (선택)</span>
-					<textarea
-						bind:value={reportDetails}
-						maxlength="500"
-						disabled={isReporting}
-						onkeydown={handleReportKeydown}
-						placeholder="설명이 필요하다면 간단히 알려 주세요."></textarea>
-				</label>
-				<div class="actions">
-					<button
-						type="button"
-						class="button secondary"
-						onclick={() => (isReportOpen = false)}
-						disabled={isReporting}>취소</button
-					>
-					<button
-						type="submit"
-						class="button"
-						disabled={isReporting || selectedIssues.length === 0}
-					>
-						{isReporting ? '저장 중…' : '신고 저장'}
-					</button>
+	{#if isReportOpen}
+		<form class="game-inset stack report-form" aria-busy={isReporting} onsubmit={submitReport}>
+			<fieldset>
+				<legend>문제 유형 (복수 선택 가능)</legend>
+				<div class="issue-options">
+					{#each reportIssueOptions as option (option.value)}
+						<label>
+							<input
+								type="checkbox"
+								value={option.value}
+								bind:group={selectedIssues}
+								disabled={isReporting}
+							/>
+							<span>{option.label}</span>
+						</label>
+					{/each}
 				</div>
-				{#if reportError}
-					<p class="notice danger" role="alert">{reportError}</p>
-				{/if}
-			</form>
-		{/if}
-	</div>
+			</fieldset>
+			<label class="field">
+				<span>상세 설명 (선택)</span>
+				<textarea
+					bind:value={reportDetails}
+					maxlength="500"
+					disabled={isReporting}
+					onkeydown={handleReportKeydown}
+					placeholder="설명이 필요하다면 간단히 알려 주세요."></textarea>
+			</label>
+			<div class="actions">
+				<button
+					type="button"
+					class="button secondary"
+					onclick={() => (isReportOpen = false)}
+					disabled={isReporting}>취소</button
+				>
+				<button type="submit" class="button" disabled={isReporting || selectedIssues.length === 0}>
+					{isReporting ? '저장 중…' : '신고 저장'}
+				</button>
+			</div>
+			{#if reportError}
+				<p class="notice danger" role="alert">{reportError}</p>
+			{/if}
+		</form>
+	{/if}
 </section>
 {#if !isSolved}
 	<section class="stack">
@@ -354,14 +340,14 @@
 			onsubmit={handleSubmit}
 		>
 			<button type="button" class="button secondary" onclick={passAnswer} disabled={isSubmitting}
-				>넘기기{passDamage > 0 ? ` · HP −${passDamage}` : ''}</button
+				>넘기기</button
 			>
 			<button class="button" type="submit" disabled={isSubmitting}>확인하기</button>
 		</form>
 
 		{#if wrongResult}
 			<aside
-				class="game-card stack wrong-answer"
+				class="game-card compact stack wrong-answer"
 				class:synonym={wrongResult.isSynonym}
 				role="status"
 			>
@@ -392,9 +378,20 @@
 						{#if wrongResult.hintText}<p>{wrongResult.hintText}</p>{/if}
 					</div>
 				{/if}
+				{#if canReviewPrevious}
+					<button
+						type="button"
+						class="text-button review"
+						onclick={requestAnswerReview}
+						disabled={isSubmitting}
+					>
+						{#if isReviewing}<span class="spinner" aria-hidden="true"></span>{pendingMessage}
+						{:else}이 답도 맞는지 AI에게 물어보기{/if}
+					</button>
+				{/if}
 			</aside>
 		{/if}
-		{#if pendingMessage}
+		{#if pendingMessage && !isReviewing}
 			<p class="notice" role="status">
 				<span class="spinner" aria-hidden="true"></span>{pendingMessage}
 			</p>
@@ -410,7 +407,7 @@
 		--stack-gap: var(--spacing-3);
 	}
 
-	p {
+	.prompt-panel > p {
 		font-size: clamp(1.05rem, 2vw, 1.3rem);
 		line-height: 1.6;
 		overflow-wrap: anywhere;
@@ -430,21 +427,37 @@
 		margin: 0 var(--spacing-1);
 	}
 
+	/* One box for typing and for the answer, so the sentence does not shift when it is solved. */
 	.blanks input,
 	.solved-answer {
+		box-sizing: border-box;
+		min-width: 8rem;
+		min-height: 2.4rem;
+		padding: 0 var(--spacing-2);
 		border: 0;
 		border-bottom: 3px solid var(--primary);
 		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
 		background: var(--primary-soft);
+		font: inherit;
 		font-weight: var(--weight-bold);
+		text-align: center;
+	}
+
+	.solved-answer {
+		display: inline-grid;
+		align-content: center;
+		margin: 0 var(--spacing-1);
 	}
 
 	.blanks input {
 		width: 8rem;
-		min-width: 8rem;
 		max-width: min(45vw, 14rem);
-		padding: 0 var(--spacing-2);
-		text-align: center;
+	}
+
+	/* The blank is focused all the time, so a darker line marks it instead of a ring. */
+	.blanks input:focus-visible {
+		outline: 0;
+		border-color: var(--primary-strong);
 	}
 
 	.blanks input::placeholder {
@@ -458,18 +471,6 @@
 		right: 0.2rem;
 		padding: 0.05rem 0.35rem;
 		pointer-events: none;
-	}
-
-	.review {
-		margin-right: auto;
-		color: var(--primary);
-	}
-
-	.report-area {
-		display: flex;
-		justify-content: flex-end;
-		align-items: center;
-		gap: var(--spacing-2);
 	}
 
 	.report-form {
@@ -529,12 +530,22 @@
 
 	.wrong-answer {
 		--stack-gap: var(--spacing-2);
-		padding: var(--spacing-3) var(--spacing-4);
 		overflow-wrap: anywhere;
 	}
 
 	.wrong-answer:not(.synonym) {
 		border-color: color-mix(in oklch, var(--danger) 45%, var(--line));
+	}
+
+	.review {
+		display: flex;
+		align-items: center;
+		gap: var(--spacing-2);
+		justify-self: start;
+	}
+
+	.review:disabled {
+		text-decoration: none;
 	}
 
 	.wrong-header {
@@ -579,15 +590,16 @@
 		}
 		.wrong-answer {
 			--stack-gap: var(--spacing-1);
-			padding: var(--spacing-2) var(--spacing-3);
 		}
 		.prompt-panel {
 			--stack-gap: var(--spacing-1);
-			padding: var(--spacing-2) var(--spacing-3);
 		}
-		.blanks input {
+		.blanks input,
+		.solved-answer {
 			font-size: max(1rem, 16px);
 			min-height: 2.5rem;
+		}
+		.blanks input {
 			scroll-margin-block: 4rem 9rem;
 		}
 		.answer-actions {

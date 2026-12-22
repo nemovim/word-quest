@@ -6,8 +6,14 @@ export type StudyReward = {
 	damage: number;
 	combo?: number;
 	comboBonus?: number;
+	/** A due review answered on the first try: double damage. */
+	weakPoint?: boolean;
+	/** The answer was first marked wrong, and its cost has been given back. */
+	refunded?: boolean;
 	playerCritical?: boolean;
 	chest?: boolean;
+	/** How many chests this reward came from. */
+	openedChests?: number;
 	clear: 'dungeon' | 'boss' | null;
 };
 
@@ -22,12 +28,23 @@ export type BattleView = {
 	boss: boolean;
 	chests: Chest[];
 };
+/** What happened between setting out and exhaustion, shown when the run ends. */
+export type RunSummary = {
+	correct: number;
+	kills: number;
+	bosses: number;
+	/** Correct answers to words seen before; missing on runs saved before it was counted. */
+	reviews?: number;
+	bestCombo: number;
+	isRecord: boolean;
+};
 export type PlayerHealth = {
 	id: string;
 	hp: number;
 	maxHp: number;
 	recoverAt?: number;
 	healedAt?: number;
+	run?: RunSummary;
 };
 export type ArmorStats = {
 	maxHp: number;

@@ -6,6 +6,7 @@ import type {
 	BattleView,
 	CombatUpdate,
 	PlayerHealth,
+	RunSummary,
 	StudyReward
 } from '$lib/shared/types/combat.type';
 import type { User } from '$lib/shared/types/user.type';
@@ -29,11 +30,13 @@ import {
 	incomingDamage,
 	chestMaterialAmount,
 	NORMAL_CHEST_DROP_CHANCE,
+	RECOVERY_MS,
+	RESOURCE_YIELD_KINDS,
+	REVIEW_DAMAGE,
 	GOLEM_STONE_DROP_CHANCE,
 	CHEST_STONE_GOLD_DIVISOR,
 	CHEST_COMMON_RESOURCE_BOOST,
-	WINDOW_MS,
-	type ResourceYieldKind
+	WINDOW_MS
 } from '$lib/shared/utils/game.util';
 
 function spawnMonster(level: number) {
@@ -95,7 +98,7 @@ async function mutateCombatInternal(
 			if (!inserted.upsertedCount) continue;
 			snapshot = { original, state: structuredClone(original) };
 		}
-		const state = withUpgradeRate(snapshot.state, user);
+		const state = withUpgradeRate(snapshot.state);
 		recoverPlayer(state.player);
 		const battle = state.battle ?? createFreshBattle(user.currentLevel);
 		const cutoff = Date.now() - WINDOW_MS;
@@ -121,13 +124,8 @@ async function mutateCombat(
 	return update;
 }
 const emptyReward = (): StudyReward => ({ gold: 0, iron: 0, stones: 0, damage: 0, clear: null });
-function applyResourceYield(
-	state: GameState,
-	kind: ResourceYieldKind,
-	amount: number,
-	multiplier = 1
-): number {
-	const expected = amount * multiplier * (1 + state.resourceYield[kind] / 100);
+function applyResourceYield(state: GameState, amount: number, multiplier = 1): number {
+	const expected = amount * multiplier * (1 + state.resourceYield.loot / 100);
 	if (!Number.isFinite(expected)) error(500, '자원 획득량을 계산하지 못했어요.');
 	const whole = Math.floor(expected);
 	const fraction = expected - whole;
@@ -153,26 +151,26 @@ function grantMonsterKindDrop(
 ): void {
 	switch (kind) {
 		case 'slime': {
-			const bonusGold = applyResourceYield(state, 'gold', (15 + randomInt(11)) * 2, multiplier);
+			const bonusGold = applyResourceYield(state, 15 + randomInt(11), multiplier);
 			reward.gold += bonusGold;
 			state.gold += bonusGold;
 			return;
 		}
 		case 'mushroom': {
-			const iron = applyResourceYield(state, 'iron', 6 + randomInt(5), multiplier);
+			const iron = applyResourceYield(state, 6 + randomInt(5), multiplier);
 			reward.iron = iron;
 			state.iron += iron;
 			return;
 		}
 		case 'bat': {
-			const silver = applyResourceYield(state, 'silver', 1 + randomInt(3), multiplier);
+			const silver = applyResourceYield(state, 1 + randomInt(3), multiplier);
 			reward.silver = silver;
 			state.silver += silver;
 			return;
 		}
 		case 'golem': {
 			if (randomInt(100) < GOLEM_STONE_DROP_CHANCE) {
-				const stones = applyResourceYield(state, 'stones', 1, multiplier);
+				const stones = applyResourceYield(state, 1, multiplier);
 				reward.stones = stones;
 				state.stones += stones;
 			}
@@ -208,32 +206,56 @@ function applyKillRecovery(state: GameState, reward: CombatUpdate['reward']): vo
 	const restored = Math.min(state.armor.killRecovery, player.maxHp - player.hp);
 	if (restored > 0) {
 		player.hp += restored;
-		reward.playerHealing = restored;
+		reward.playerHealing = (reward.playerHealing ?? 0) + restored;
 	}
+}
+
+/** Undoes the damage, broken combo and exhaustion of a miss that turned out to be right. */
+function refundMiss(state: GameState, battle: Battle, key: string, reward: CombatUpdate['reward']) {
+	const player = state.player;
+	const miss = battle.claims.find((claim) => claim.key === `hurt:${key}`);
+	if (!player || !miss?.damage || !key.startsWith(`${player.id}:`)) return;
+	if (player.hp === 0) {
+		// Do not count the rest as healing time, but keep a rest that is already complete.
+		if ((player.recoverAt ?? 0) <= Date.now()) player.hp = player.maxHp;
+		player.healedAt = Date.now();
+		delete player.recoverAt;
+	}
+	reward.playerHealing = Math.min(miss.damage, player.maxHp - player.hp);
+	player.hp += reward.playerHealing;
+	state.comboCount = Math.max(state.comboCount, miss.combo ?? 0);
+	reward.refunded = true;
+	delete miss.damage;
 }
 
 export async function rewardStudy(
 	user: User,
 	key: string,
 	sessionId?: string,
-	loaded?: GameSnapshot
+	loaded?: GameSnapshot,
+	isWeakPoint = false,
+	isReview = isWeakPoint
 ): Promise<CombatUpdate> {
 	return mutateCombat(
 		user,
 		(state, battle) => {
 			const reward: CombatUpdate['reward'] = emptyReward();
+			refundMiss(state, battle, key, reward);
 			if (sessionId) assertPlayer(state, sessionId);
 			if (battle.claims.some((claim) => claim.key === `hit:${key}`)) return reward;
 			battle.claims.push({ key: `hit:${key}`, at: Date.now() });
 			state.comboCount = Math.min(Number.MAX_SAFE_INTEGER, state.comboCount + 1);
-			const attack = battleAttack(state.attack, battle.level ?? 10);
-			const comboBonus = calculateComboBonus(state, attack);
+			const attack = battleAttack(state.attack, battle.level ?? 10, state.resourceYield.attack);
+			const multiplier = isWeakPoint ? REVIEW_DAMAGE : 1;
+			const comboBonus = calculateComboBonus(state, attack) * multiplier;
+			if (isWeakPoint) reward.weakPoint = true;
 			reward.combo = state.comboCount >= 2 ? state.comboCount : 0;
 			if (reward.combo) reward.comboBonus = comboBonus;
-			reward.damage = Math.min(battle.hp, attack + comboBonus);
+			reward.damage = Math.min(battle.hp, attack * multiplier + comboBonus);
 			battle.hp -= reward.damage;
 			reward.gold = state.hitGold * (battle.boss ? 2 : 1);
 			state.gold += reward.gold;
+			recordHit(state, battle.hp === 0, battle.boss, isReview);
 			if (battle.hp === 0) {
 				grantMonsterClearRewards(state, battle, reward);
 				if (battle.boss) state.victories += 1;
@@ -270,7 +292,26 @@ export async function handlePass(
 		loaded
 	);
 }
-const RECOVERY_MS = 10 * 60 * 1000;
+const createRun = (): RunSummary => ({
+	correct: 0,
+	kills: 0,
+	bosses: 0,
+	reviews: 0,
+	bestCombo: 0,
+	isRecord: false
+});
+function recordHit(state: GameState, killed: boolean, boss: boolean, isReview: boolean) {
+	const best = state.bestCombo ?? 0;
+	state.bestCombo = Math.max(best, state.comboCount);
+	if (!state.player) return;
+	const run = (state.player.run ??= createRun());
+	run.correct += 1;
+	if (isReview) run.reviews = (run.reviews ?? 0) + 1;
+	run.bestCombo = Math.max(run.bestCombo, state.comboCount);
+	if (best > 0 && state.comboCount > best) run.isRecord = true;
+	if (killed) run.kills += 1;
+	if (killed && boss) run.bosses += 1;
+}
 function recoverPlayer(player?: PlayerHealth) {
 	if (!player || player.hp <= 0) return;
 	const now = Date.now();
@@ -284,7 +325,7 @@ function recoverPlayer(player?: PlayerHealth) {
 	player.healedAt = player.hp === player.maxHp ? now : player.healedAt + minutes * 60000;
 }
 function damagePlayer(player: PlayerHealth, level: number, boss: boolean, defense: number) {
-	const reduced = incomingDamage(level, boss, defense);
+	const reduced = incomingDamage(level, boss, defense, randomInt(1000) / 1000);
 	const damage = Math.min(player.hp, reduced);
 	player.hp -= damage;
 	if (player.hp === 0) player.recoverAt = Date.now() + RECOVERY_MS;
@@ -308,13 +349,15 @@ function assertPlayer(state: GameState, sessionId: string) {
 export async function readExploration(
 	user: User,
 	sessionId: string,
-	practice = false
+	practice = false,
+	recheck = false
 ): Promise<GameSnapshot> {
 	const snapshot = await readGameState(user);
 	if (!snapshot) error(409, '탐험이 종료되었어요. 대시보드에서 다시 출발해 주세요.');
-	if (practice) {
+	if (practice || recheck) {
+		// The miss being rechecked may be the one that ended the run.
 		const player = snapshot.state.player;
-		if (!player || player.id !== sessionId || player.hp !== 0)
+		if (!player || player.id !== sessionId || (practice && player.hp !== 0))
 			error(409, '탐험 상태가 바뀌었어요. 다시 불러와 주세요.');
 	} else assertPlayer(snapshot.state, sessionId);
 	return snapshot;
@@ -327,7 +370,8 @@ export async function beginExploration(user: User): Promise<CombatUpdate> {
 				id: randomUUID(),
 				hp: state.armor.maxHp,
 				maxHp: state.armor.maxHp,
-				healedAt: Date.now()
+				healedAt: Date.now(),
+				run: createRun()
 			};
 		return emptyReward();
 	});
@@ -368,9 +412,15 @@ export async function hurtPlayer(
 			const reward = { ...emptyReward(), playerDamage: 0 };
 			if (battle.claims.some((c) => c.key === `hurt:${sessionId}:${actionId}`)) return reward;
 			const player = assertPlayer(state, sessionId);
+			const combo = state.comboCount;
 			state.comboCount = 0;
 			reward.playerDamage = damagePlayer(player, level, battle.boss, state.armor.defense);
-			battle.claims.push({ key: `hurt:${sessionId}:${actionId}`, at: Date.now() });
+			battle.claims.push({
+				key: `hurt:${sessionId}:${actionId}`,
+				at: Date.now(),
+				damage: reward.playerDamage,
+				combo
+			});
 			return reward;
 		},
 		loaded
@@ -381,24 +431,20 @@ const MAX_OPENED_CHEST_HISTORY = 20;
 function rollChestLoot(state: GameState, chestLevel: number) {
 	const stats = monsterStats(chestLevel);
 	const baseGold = Math.floor((25 + randomInt(26)) * stats.rewardMultiplier);
-	const gold = Math.floor(baseGold * CHEST_COMMON_RESOURCE_BOOST);
-	const baseReward = {
-		...emptyReward(),
-		gold,
-		iron: chestMaterialAmount(gold, 5, randomInt(5)),
-		stones: chestMaterialAmount(
-			baseGold,
-			CHEST_STONE_GOLD_DIVISOR,
-			randomInt(CHEST_STONE_GOLD_DIVISOR)
-		)
-	};
-	const silver = chestMaterialAmount(gold, 20, randomInt(20));
+	const pool = Math.floor(baseGold * CHEST_COMMON_RESOURCE_BOOST);
+	const iron = chestMaterialAmount(pool, 5, randomInt(5));
+	const stones = chestMaterialAmount(
+		baseGold,
+		CHEST_STONE_GOLD_DIVISOR,
+		randomInt(CHEST_STONE_GOLD_DIVISOR)
+	);
+	const silver = chestMaterialAmount(pool, 20, randomInt(20));
 	return {
-		...baseReward,
-		gold: applyResourceYield(state, 'gold', baseReward.gold),
-		iron: applyResourceYield(state, 'iron', baseReward.iron),
-		stones: applyResourceYield(state, 'stones', baseReward.stones),
-		silver: applyResourceYield(state, 'silver', silver)
+		...emptyReward(),
+		gold: applyResourceYield(state, Math.round(pool / 2)),
+		iron: applyResourceYield(state, iron),
+		stones: applyResourceYield(state, stones),
+		silver: applyResourceYield(state, silver)
 	};
 }
 
@@ -409,27 +455,32 @@ function pruneOpenedChests(opened: Record<string, StudyReward>): void {
 	}
 }
 
-export async function openChest(user: User, id: string): Promise<CombatUpdate> {
+/** Opens the oldest chest, or all of them. `openingId` marks the request, so a retry replays it. */
+export async function openChests(
+	user: User,
+	openingId: string,
+	all = false
+): Promise<CombatUpdate> {
 	return mutateCombat(user, (state, battle) => {
 		// Replay the reveal on retries without rolling or paying twice.
-		if (Object.hasOwn(battle.opened, id)) return battle.opened[id];
-		const chest = battle.chests.find((item) => item.id === id);
-		if (!chest) error(404, '이 보물상자를 찾을 수 없어요.');
-		const loot = rollChestLoot(state, chest.level ?? 10);
-		state.silver += loot.silver;
-		state.gold += loot.gold;
-		state.iron += loot.iron;
-		state.stones += loot.stones;
-		battle.chests = battle.chests.filter((item) => item.id !== id);
-		battle.opened[id] = loot;
+		if (Object.hasOwn(battle.opened, openingId)) return battle.opened[openingId];
+		if (!battle.chests.length) error(404, '열 수 있는 보물상자가 없어요.');
+		const opening = battle.chests.splice(0, all ? battle.chests.length : 1);
+		const total = { ...emptyReward(), silver: 0, openedChests: opening.length };
+		for (const chest of opening) {
+			const loot = rollChestLoot(state, chest.level ?? 10);
+			for (const kind of RESOURCE_YIELD_KINDS) total[kind] += loot[kind];
+		}
+		for (const kind of RESOURCE_YIELD_KINDS) state[kind] += total[kind];
+		battle.opened[openingId] = total;
 		pruneOpenedChests(battle.opened);
-		return loot;
+		return total;
 	});
 }
 
 export async function loadGame(user: User) {
 	const snapshot = await readGameState(user);
-	let state = snapshot?.state ?? withUpgradeRate(createInitialGameState(), user);
+	let state = snapshot?.state ?? withUpgradeRate(createInitialGameState());
 	if (
 		!state.battle ||
 		(state.player &&

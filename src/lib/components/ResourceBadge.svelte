@@ -1,38 +1,41 @@
+<script lang="ts" module>
+	import type { ResourceYieldKind } from '$lib/shared/utils/game.util';
+
+	export type WalletKind = ResourceYieldKind | 'shards';
+</script>
+
 <script lang="ts">
 	import ResourceIcon from './ResourceIcon.svelte';
 
-	import { RESOURCE_YIELD_NAMES, type ResourceYieldKind } from '$lib/shared/utils/game.util';
+	import { RESOURCE_YIELD_NAMES } from '$lib/shared/utils/game.util';
 	let {
 		kind,
 		amount,
 		mode = 'stock',
-		required,
 		gain,
 		lacking = false
 	}: {
-		kind: ResourceYieldKind | 'shards';
+		kind: WalletKind;
 		amount: number;
 		mode?: 'stock' | 'cost' | 'gain';
-		required?: number;
 		gain?: number;
 		lacking?: boolean;
 	} = $props();
 	const name = $derived(kind === 'shards' ? '기억의 파편' : RESOURCE_YIELD_NAMES[kind]);
-	const short = $derived(lacking || (required !== undefined && amount < required));
 </script>
 
 <span
 	class="game-pill resource"
-	class:reward={kind === 'gold' && !short}
-	class:danger={short}
+	class:cost={mode === 'cost'}
+	class:reward={kind === 'gold' && mode !== 'cost'}
+	class:danger={lacking}
 	title={name}
-	aria-label={`${name} ${mode === 'gain' ? '획득' : mode === 'cost' ? '비용' : '보유'} ${amount}${required === undefined ? '' : ' / 필요 ' + required}${gain ? `, 방금 ${gain} 획득` : ''}`}
+	aria-label={`${name} ${mode === 'gain' ? '획득' : mode === 'cost' ? '비용' : '보유'} ${amount}${lacking ? ', 부족' : ''}${gain ? `, 방금 ${gain} 획득` : ''}`}
 >
 	{#if kind === 'shards'}<span aria-hidden="true">✨</span>{:else}<ResourceIcon {kind} />{/if}
-	<b
-		>{mode === 'gain' ? '+' : ''}{amount.toLocaleString()}{#if required !== undefined}
-			/ {required.toLocaleString()}{/if}</b
-	>{#if gain}<b class="gain">+{gain.toLocaleString()}</b>{/if}
+	<b>{mode === 'gain' ? '+' : ''}{amount.toLocaleString()}</b>{#if gain}<b class="gain"
+			>+{gain.toLocaleString()}</b
+		>{/if}
 </span>
 
 <style>
@@ -40,6 +43,9 @@
 		min-width: 0;
 		font-variant-numeric: tabular-nums;
 		color: var(--text);
+	}
+	.resource.cost:not(.danger) {
+		background: var(--surface);
 	}
 	.resource.danger {
 		color: var(--danger);

@@ -37,7 +37,7 @@
 
 <section
 	aria-live="polite"
-	class="game-card solved-panel"
+	class="game-card compact solved-panel"
 	class:is-pass={solvedResult.status === 'pass'}
 >
 	<div class="solved-body">
@@ -72,10 +72,6 @@
 		width: 100%;
 		min-height: 3.25rem;
 		font-size: var(--text-lg);
-	}
-
-	.solved-panel {
-		padding: var(--spacing-3) var(--spacing-4);
 	}
 
 	.solved-panel:not(.is-pass) {

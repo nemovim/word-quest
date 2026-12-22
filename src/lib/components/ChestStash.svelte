@@ -6,22 +6,33 @@
 	import RevealDialog from './RevealDialog.svelte';
 
 	import type { BattleView, CombatUpdate, StudyReward } from '$lib/shared/types/combat.type';
-	let { battle, onUpdate }: { battle: BattleView; onUpdate: (result: CombatUpdate) => void } =
-		$props();
+
+	import { resolve } from '$app/paths';
+	import { RESOURCE_YIELD_KINDS, RESOURCE_YIELD_NAMES } from '$lib/shared/utils/game.util';
+
+	/** `wide` is the full-width button used away from battle; it also leads on to the forge. */
+	let {
+		battle,
+		wide = false,
+		onUpdate
+	}: {
+		battle: BattleView;
+		wide?: boolean;
+		onUpdate: (result: CombatUpdate) => void;
+	} = $props();
 	let trigger = $state<HTMLButtonElement>();
-	let closeButton = $state<HTMLButtonElement>();
+	let mainButton = $state<HTMLButtonElement>();
 	let phase = $state<'idle' | 'charging' | 'reveal' | 'error'>('idle');
 	let loot = $state<StudyReward | null>(null);
 	const rewards = $derived(
-		loot
-			? [
-					{ key: 'gold', name: '골드', amount: loot.gold },
-					{ key: 'iron', name: '철', amount: loot.iron },
-					{ key: 'silver', name: '은', amount: loot.silver ?? 0 },
-					{ key: 'stones', name: '강화석', amount: loot.stones }
-				].filter((item) => item.amount > 0)
-			: []
+		RESOURCE_YIELD_KINDS.map((kind) => ({ kind, amount: loot?.[kind] ?? 0 })).filter(
+			(item) => item.amount > 0
+		)
 	);
+	let count = $state(0);
+	let openAll = false;
+	const remaining = $derived(battle.chests.length);
+	/** Kept until the opening is confirmed, so a retry replays it instead of paying twice. */
 	let openingId = $state<string | null>(null);
 	let message = $state('');
 	let alive = true;
@@ -33,11 +44,15 @@
 		clearTimeout(timer);
 		finishWait?.();
 	});
-	async function open() {
+	async function open(all = false) {
 		if (phase === 'charging') return;
-		const id = openingId ?? battle.chests[0]?.id;
-		if (!id) return;
-		openingId = id;
+		// The next chest in a row opens faster than the first.
+		const wait = phase === 'reveal' ? 400 : 850;
+		if (!openingId) {
+			openAll = all;
+			count = all ? battle.chests.length : 1;
+		}
+		const id = (openingId ??= crypto.randomUUID());
 		phase = 'charging';
 		loot = null;
 		message = '';
@@ -46,26 +61,27 @@
 				method: 'POST',
 				signal: AbortSignal.timeout(15000),
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ id })
+				body: JSON.stringify({ id, all: openAll })
 			}).then(async (response) => {
 				if (!response.ok) throw new Error('상자를 열지 못했어요. 다시 눌러 주세요.');
 				return (await response.json()) as CombatUpdate;
 			});
-			const wait = new Promise<void>((resolve) => {
+			const minimumWait = new Promise<void>((resolve) => {
 				finishWait = resolve;
 				timer = setTimeout(
 					resolve,
-					window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 850
+					window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : wait
 				);
 			});
-			const [result] = await Promise.all([request, wait]);
+			const [result] = await Promise.all([request, minimumWait]);
 			if (!alive) return;
 			loot = result.reward;
+			count = result.reward.openedChests ?? count;
 			phase = 'reveal';
 			onUpdate(result);
 			openingId = null;
 			await tick();
-			closeButton?.focus({ preventScroll: true });
+			mainButton?.focus({ preventScroll: true });
 		} catch (error) {
 			if (!alive) return;
 			phase = 'error';
@@ -85,13 +101,15 @@
 {#if battle.chests.length || openingId}
 	<button
 		class="button reward stash"
+		class:wide
 		type="button"
 		bind:this={trigger}
-		onclick={open}
+		onclick={() => open()}
 		aria-label={`보물상자 열기 (${battle.chests.length}개)`}
 	>
 		<span class="chest-art" aria-hidden="true"><ChestArt stacked={battle.chests.length > 1} /></span
 		>
+		{#if wide}<span>보물상자 열기</span>{/if}
 		<b>{battle.chests.length}</b>
 	</button>
 {/if}
@@ -99,49 +117,70 @@
 	open={phase !== 'idle'}
 	locked={phase === 'charging'}
 	label="보물상자 개봉"
-	rare={!!loot?.stones}
 	onDismiss={dismiss}
 >
 	<div class="effects" class:charging={phase === 'charging'} class:revealed={phase === 'reveal'}>
-		<div class="rays" aria-hidden="true"></div>
-		<div class="chest" aria-hidden="true">
-			<span class="lid"></span><span class="box"></span><span class="lock"></span>
+		<div class="copy" role="status">
+			<h2>
+				{phase === 'charging'
+					? '보물상자를 여는 중…'
+					: message
+						? '상자를 열지 못했어요'
+						: '보물 획득!'}
+			</h2>
+			{#if message}<p>{message}</p>
+			{:else if phase === 'reveal' && remaining}<p>남은 상자 {remaining}개</p>
+			{:else if count > 1}<p>보물상자 {count}개</p>{/if}
 		</div>
-		{#if phase === 'charging'}
-			<strong class="treasure-title" role="status">보물상자를 여는 중…</strong>
-		{:else}
-			{#if message}<p class="notice danger" role="alert">{message}</p>
-			{:else}
-				<div class="burst" aria-hidden="true">
-					{#each Array.from({ length: 12 }) as _, i (i)}<i
-							style={`--angle:${i * 30}deg;--delay:${(i % 3) * 40}ms`}
-						></i>{/each}
-				</div>
-
-				<strong class="treasure-title">{loot?.stones ? '희귀 보물 발견!' : '보물 획득!'}</strong>
-				<div class="loot" role="status">
-					{#each rewards as item, i (item.key)}
-						<span class:gem={item.key === 'stones'} style:animation-delay={i * 80 + 'ms'}
-							><ResourceIcon kind={item.key} /><small>{item.name}</small><b>+{item.amount}</b></span
-						>
+		<div class="chest" aria-hidden="true">
+			<div class="rays"></div>
+			<div class="art"><ChestArt open={phase === 'reveal'} /></div>
+			{#if phase === 'reveal'}
+				{#each Array.from({ length: 12 }) as _, i (i)}<i
+						style={`--angle:${i * 30 + 15}deg;--delay:${(i % 3) * 50}ms`}
+					></i>{/each}
+			{/if}
+		</div>
+		<div class="result">
+			{#if phase === 'reveal'}
+				<div class="loot">
+					{#each rewards as { kind, amount }, i (kind)}
+						<div class="game-card" style:animation-delay={i * 90 + 150 + 'ms'}>
+							<ResourceIcon {kind} /><b>+{amount.toLocaleString()}</b><small
+								>{RESOURCE_YIELD_NAMES[kind]}</small
+							>
+						</div>
 					{/each}
 				</div>
 			{/if}
-			<div class="actions">
-				<button
-					bind:this={closeButton}
-					class="button"
-					class:secondary={!!message || !!battle.chests.length}
-					type="button"
-					onclick={dismiss}>닫기</button
-				>
-				{#if message || battle.chests.length}
-					<button type="button" class="button" onclick={open}
-						>{message ? '다시 시도' : `다음 상자 열기 · ${battle.chests.length}개 남음`}</button
-					>
-				{/if}
-			</div>
-		{/if}
+			{#if phase === 'reveal' || phase === 'error'}
+				<div class="actions">
+					{#if message}
+						<button bind:this={mainButton} type="button" class="button main" onclick={() => open()}
+							>다시 시도</button
+						>
+						<button type="button" class="button secondary" onclick={dismiss}>닫기</button>
+					{:else if remaining}
+						<button bind:this={mainButton} type="button" class="button main" onclick={() => open()}
+							>다음 상자 열기</button
+						>
+						{#if remaining > 1}<button
+								type="button"
+								class="button secondary"
+								onclick={() => open(true)}>모두 열기</button
+							>{/if}
+					{:else}
+						<button bind:this={mainButton} type="button" class="button main" onclick={dismiss}
+							>확인</button
+						>
+						{#if wide}<a class="button secondary" href={resolve('/forge')}>대장간 가기</a>{/if}
+					{/if}
+				</div>
+				{#if remaining && !message}<button type="button" class="text-button" onclick={dismiss}
+						>나중에 열기</button
+					>{/if}
+			{/if}
+		</div>
 	</div>
 </RevealDialog>
 
@@ -153,288 +192,219 @@
 		gap: var(--spacing-1);
 	}
 
+	.stash.wide {
+		width: 100%;
+	}
+
 	.chest-art {
 		width: 1.85rem;
+		animation: nudge 3.5s ease-in-out infinite;
+	}
+
+	.wide b {
+		border-radius: var(--radius-pill);
+		padding: 0 0.6em;
+		background: var(--surface);
 	}
 
 	b {
 		font-size: var(--text-sm);
 		font-variant-numeric: tabular-nums;
 	}
+
 	/* Carries the animation state; the shared stage lays the children out. */
 	.effects {
 		display: contents;
 	}
 
-	.treasure-title {
-		z-index: 1;
-		font-size: clamp(1.25rem, 4vw, 2rem);
+	.copy {
+		display: grid;
+		gap: var(--spacing-1);
+		min-height: 4rem;
 		text-align: center;
+	}
+
+	h2 {
+		font-size: var(--text-3xl);
+	}
+
+	.copy p {
+		color: var(--text-soft);
 	}
 
 	.chest {
 		position: relative;
-		width: 100px;
-		height: 90px;
-		margin: 40px 0 48px;
-		border: 0;
-		background: transparent;
-		scale: 1.8;
-		filter: drop-shadow(0 8px 5px #71512330);
-		transition: transform 0.2s;
+		display: grid;
+		place-items: center;
+		width: min(13rem, 55vw, 34vh);
 	}
 
-	.box {
-		position: absolute;
-		bottom: 5px;
-		left: 8px;
-		width: 84px;
-		height: 47px;
-		border: 5px solid #e6b957;
-		border-radius: 4px 4px 10px 10px;
-		background: repeating-linear-gradient(0deg, #8d522f 0 13px, #734326 13px 16px);
+	.art {
+		width: 100%;
+		filter: drop-shadow(0 10px 8px var(--shadow));
 	}
 
-	.lid {
-		position: absolute;
-		z-index: 2;
-		top: 15px;
-		left: 8px;
-		width: 84px;
-		height: 28px;
-		border: 5px solid #efc86c;
-		border-radius: 16px 16px 3px 3px;
-		background: #aa6d39;
-		transform-origin: 50% 100%;
-	}
-
-	.lock {
-		position: absolute;
-		z-index: 3;
-		top: 38px;
-		left: 40px;
-		width: 14px;
-		height: 19px;
-		border: 3px solid #c89033;
-		border-radius: 4px;
-		background: #ffdb75;
-	}
-
-	.charging .chest {
-		animation:
-			rattle 0.12s 0.35s infinite alternate,
-			levitate 0.85s ease-in-out both;
-	}
-
-	.charging .lock {
-		box-shadow: 0 0 20px #fff6aa;
-	}
-
-	.revealed .chest {
-		animation: chest-impact 0.6s both;
-	}
-
-	.revealed .lid {
-		animation: lid-open 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-	}
-
-	.revealed .lock {
-		opacity: 0;
-	}
-
+	/* A soft glow with light rays that fade out before the edge. */
 	.rays {
 		position: absolute;
 		z-index: -1;
-		top: 40%;
-		left: 50%;
-		width: min(110vw, 800px);
-		height: min(110vw, 800px);
+		width: 260%;
+		aspect-ratio: 1;
 		border-radius: 50%;
-		background: repeating-conic-gradient(#eac47880 0deg 10deg, transparent 10deg 30deg);
+		background:
+			radial-gradient(var(--surface) 15%, transparent 45%),
+			repeating-conic-gradient(var(--gold) 0deg 12deg, transparent 12deg 30deg);
+		mask: radial-gradient(#000 20%, transparent 68%);
 		opacity: 0;
-		translate: -50% -50%;
 		pointer-events: none;
+	}
+
+	.charging .art {
+		animation: rattle 0.12s 0.2s infinite alternate;
 	}
 
 	.charging .rays {
-		opacity: 0.5;
-		animation: light-gather 0.85s ease-in both;
+		opacity: 0.35;
+		animation: gather 0.85s ease-in both;
+	}
+
+	.revealed .art {
+		animation: pop 0.45s cubic-bezier(0.2, 1.4, 0.4, 1) both;
 	}
 
 	.revealed .rays {
-		opacity: 1;
-		animation: shine 14s linear infinite;
+		opacity: 0.45;
+		animation: shine 24s linear infinite;
+	}
+
+	.chest i {
+		position: absolute;
+		width: 0.6rem;
+		height: 0.6rem;
+		border-radius: 50%;
+		background: var(--gold);
+		opacity: 0;
+		pointer-events: none;
+		animation: burst 0.9s var(--delay) ease-out;
+	}
+
+	/* Keeps its height while empty so the chest does not jump when it opens. */
+	.result {
+		display: grid;
+		align-content: start;
+		gap: var(--spacing-5);
+		width: min(100%, 26rem);
+		min-height: 16rem;
 	}
 
 	.loot {
-		z-index: 1;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: center;
-		gap: clamp(0.5rem, 3vw, 1.3rem);
+		display: grid;
+		grid-auto-columns: minmax(0, 1fr);
+		grid-auto-flow: column;
+		gap: var(--spacing-2);
 	}
 
-	.loot > span {
+	.loot > div {
 		display: grid;
 		justify-items: center;
-		min-width: clamp(78px, 20vw, 120px);
-		padding: var(--spacing-4) var(--spacing-3);
-		border: var(--border);
-		border-radius: var(--radius-lg);
-		background: var(--surface);
-		box-shadow: var(--surface-shadow);
-		font-size: 1.3rem;
-		animation: loot-pop 0.65s backwards;
+		padding: var(--spacing-3) var(--spacing-1);
+		font-size: 1.6rem;
+		animation: rise 0.4s ease-out backwards;
 	}
 
 	.loot b {
-		font-size: 1.6rem;
+		font-size: var(--text-xl);
+		font-variant-numeric: tabular-nums;
 	}
 
-	.loot .gem {
-		border-color: var(--gold);
-		box-shadow: 0 0 18px var(--gold);
+	.loot small {
+		color: var(--text-soft);
 	}
 
-	.burst {
-		position: absolute;
-		top: 37%;
-		left: 50%;
-		pointer-events: none;
+	.actions > .button {
+		flex: 1;
 	}
 
-	.burst i {
-		position: absolute;
-		width: 9px;
-		height: 14px;
-		border-radius: 2px;
-		background: var(--gold);
-		animation: burst 1.2s var(--delay) both;
+	.text-button {
+		justify-self: center;
+	}
+
+	@keyframes nudge {
+		0%,
+		88%,
+		100% {
+			rotate: 0deg;
+		}
+		91%,
+		97% {
+			rotate: -8deg;
+		}
+		94% {
+			rotate: 8deg;
+		}
 	}
 
 	@keyframes rattle {
 		from {
-			rotate: -5deg;
+			rotate: -4deg;
 		}
 		to {
-			rotate: 5deg;
+			rotate: 4deg;
 		}
 	}
 
-	@keyframes levitate {
+	@keyframes gather {
 		from {
-			transform: translateY(25px);
-			opacity: 0.4;
-		}
-		60% {
-			transform: translateY(-10px);
-			opacity: 1;
-		}
-		to {
-			transform: translateY(-10px);
-			filter: drop-shadow(0 0 18px #e0a83b);
-		}
-	}
-
-	@keyframes light-gather {
-		from {
-			transform: scale(1.4) rotate(-15deg);
+			scale: 1.3;
 			opacity: 0;
 		}
-		to {
-			transform: scale(0.8) rotate(15deg);
-			opacity: 0.65;
-		}
 	}
 
-	@keyframes chest-impact {
-		0% {
-			transform: translateY(-10px);
-		}
-		35% {
-			transform: scale(1.15);
-			filter: drop-shadow(0 0 25px #eac36c);
-		}
-	}
-
-	@keyframes lid-open {
-		to {
-			transform: translateY(-24px) rotate(-18deg);
+	@keyframes pop {
+		from {
+			scale: 0.8;
 		}
 	}
 
 	@keyframes shine {
 		to {
-			transform: rotate(360deg);
+			rotate: 360deg;
 		}
 	}
 
-	@keyframes loot-pop {
+	@keyframes rise {
 		from {
 			opacity: 0;
-			transform: translateY(-30px) scale(0.3);
-		}
-		70% {
-			transform: translateY(4px) scale(1.12);
+			translate: 0 -2rem;
+			scale: 0.6;
 		}
 	}
 
 	@keyframes burst {
 		from {
 			opacity: 1;
-			transform: rotate(var(--angle)) translateY(-40px);
+			transform: rotate(var(--angle)) translateY(-3rem);
 		}
 		to {
 			opacity: 0;
-			transform: rotate(var(--angle)) translateY(-320px) rotate(120deg);
+			transform: rotate(var(--angle)) translateY(-11rem) scale(0.4);
 		}
 	}
 
 	@media (prefers-reduced-motion: reduce) {
-		*,
-		*::before,
-		*::after {
+		* {
 			animation: none !important;
-			transition: none !important;
-		}
-
-		.burst {
-			display: none;
-		}
-
-		.revealed .lid {
-			transform: translateY(-24px) rotate(-18deg);
 		}
 	}
 
-	.actions {
-		z-index: 1;
-		justify-content: center;
-	}
-	@media (max-height: 640px), (max-width: 420px) {
-		.chest {
-			scale: 1.15;
-			margin: 24px 0;
-		}
-		.loot {
-			gap: 0.4rem;
-		}
-		.loot > span {
-			min-width: 4.3rem;
-			padding: 0.55rem 0.3rem;
-			font-size: 1.4rem;
-		}
-		.loot b {
-			font-size: 1rem;
-		}
-		.loot small {
-			font-size: 0.8rem;
-		}
-	}
 	@media (max-height: 420px) {
-		.chest {
-			scale: 0.72;
-			margin: 0;
+		.copy {
+			min-height: 0;
+		}
+
+		.result {
+			gap: var(--spacing-3);
+			min-height: 0;
 		}
 	}
 </style>

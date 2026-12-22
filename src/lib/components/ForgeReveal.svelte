@@ -11,26 +11,34 @@
 		level,
 		outcome,
 		chance,
+		roll,
+		onSkip,
 		onDismiss
 	}: {
 		baseChance?: number;
 		label: string;
 		isArmor: boolean;
-		phase: 'idle' | 'charging' | 'success' | 'failure' | 'error';
+		phase: 'idle' | 'charging' | 'rolling' | 'success' | 'failure' | 'error';
 		level: number;
 		outcome: { gain: string } | null;
 		chance: number;
+		roll: { chance: number; landing: number };
+		onSkip: () => void;
 		onDismiss: () => void;
 	} = $props();
+	const waiting = $derived(phase === 'charging' || phase === 'rolling');
 </script>
 
-<RevealDialog open={phase !== 'idle'} locked={phase === 'charging'} label="강화 결과" {onDismiss}>
+<RevealDialog open={phase !== 'idle'} locked={waiting} label="강화 결과" {onDismiss}>
 	<div
 		class="effects"
-		class:charging={phase === 'charging'}
+		class:waiting
+		class:rolling={phase === 'rolling'}
 		class:success={phase === 'success'}
 		class:failure={phase === 'failure' || phase === 'error'}
 	>
+		<div class="shade" aria-hidden="true"></div>
+		{#if phase === 'success'}<div class="flash" aria-hidden="true"></div>{/if}
 		<div class="aura" aria-hidden="true"></div>
 		<div class="orbit" aria-hidden="true"></div>
 		<div class="particles" aria-hidden="true">
@@ -62,30 +70,39 @@
 				>
 			{/if}
 		</div>
+		{#if phase !== 'error'}
+			<div class="gauge" style:--chance={`${roll.chance}%`} style:--landing={`${roll.landing}%`}>
+				<div class="spread">
+					<b>성공 {roll.chance}%</b>{#if roll.chance < 100}<span>실패</span>{/if}
+				</div>
+				<div class="track"><span class="zone"></span><i class="needle"></i></div>
+			</div>
+		{/if}
 		<div class="copy" aria-live="polite" aria-atomic="true">
 			<span class="level">{label} 강화 · +{level}</span>
 			<h2>
-				{phase === 'charging'
-					? '힘을 모으고 있어요…'
+				{waiting
+					? '과연…!'
 					: phase === 'success'
 						? '강화 성공!'
 						: phase === 'failure'
 							? '아직, 한 번의 기회가 더'
 							: '결과를 확인하지 못했어요'}
 			</h2>
-			{#if phase === 'charging'}<p class="hint">두근두근…</p>
-			{:else if phase === 'success' && outcome}<div class="gains">
+			{#if phase === 'success' && outcome}<div class="gains">
 					<span>{label} <b>{outcome.gain}</b></span>
 				</div>
 				<p>다음 강화는 기본 성공률 {baseChance}%부터 시작해요.</p>
 			{:else if phase === 'failure'}<p>능력치 유지 · 성공 확률 <b>{chance}%</b></p>
 			{:else if phase === 'error'}<p>화면으로 돌아가 저장된 결과를 확인해 주세요.</p>{/if}
 		</div>
-		{#if phase !== 'charging' && phase !== 'idle'}<button
-				type="button"
-				class="button return"
-				onclick={onDismiss}>{phase === 'success' ? '좋아, 더 강해졌어!' : '돌아가기'}</button
-			>{/if}
+		{#if waiting}
+			<button type="button" class="text-button" onclick={onSkip}>바로 결과 보기</button>
+		{:else}
+			<button type="button" class="button return" onclick={onDismiss}
+				>{phase === 'success' ? '좋아, 더 강해졌어!' : '돌아가기'}</button
+			>
+		{/if}
 	</div>
 </RevealDialog>
 
@@ -131,11 +148,77 @@
 		border-radius: 50%;
 		transform: translate(-50%, -50%);
 	}
+	/* Dims the edges while the outcome is open. */
+	.shade {
+		position: fixed;
+		inset: 0;
+		z-index: -2;
+		background: radial-gradient(circle at 50% 40%, transparent 20%, var(--primary-strong));
+		opacity: 0;
+		transition: opacity 0.2s;
+		pointer-events: none;
+	}
+	.rolling .shade {
+		opacity: 0.55;
+		transition: opacity 1.7s ease-in;
+	}
+	.flash {
+		position: fixed;
+		inset: 0;
+		z-index: 2;
+		background: var(--surface);
+		pointer-events: none;
+		animation: flash 0.45s ease-out both;
+	}
+	.gauge {
+		z-index: 1;
+		display: grid;
+		gap: var(--spacing-1);
+		width: min(100%, 24rem);
+		border: var(--border);
+		border-radius: var(--radius-md);
+		padding: var(--spacing-2) var(--spacing-4) var(--spacing-4);
+		background: var(--surface);
+		font-size: var(--text-sm);
+		font-variant-numeric: tabular-nums;
+	}
+	.gauge b {
+		color: var(--success-strong);
+	}
+	.gauge span {
+		color: var(--text-soft);
+	}
+	.track {
+		position: relative;
+		height: 1.1rem;
+		border-radius: var(--radius-pill);
+		background: var(--surface-deep);
+	}
+	.zone {
+		position: absolute;
+		inset: 0;
+		border-radius: inherit;
+		background: var(--success);
+		clip-path: inset(0 calc(100% - var(--chance)) 0 0);
+	}
+	.needle {
+		position: absolute;
+		top: -0.35rem;
+		left: var(--landing);
+		width: 0.5rem;
+		height: 1.8rem;
+		border: 2px solid var(--surface);
+		border-radius: var(--radius-pill);
+		background: var(--text);
+		translate: -50% 0;
+	}
 	.copy {
 		position: relative;
 		text-align: center;
 		z-index: 1;
 		max-width: 34rem;
+		/* Room for the result, so nothing jumps when the needle stops. */
+		min-height: 14.5rem;
 	}
 	.level {
 		display: inline-block;
@@ -192,20 +275,24 @@
 		background: #ffdc83;
 		opacity: 0;
 	}
-	.charging .particles i {
-		animation: gather 1.2s var(--delay) infinite;
+	.waiting .particles i {
+		animation: gather 0.9s var(--delay) infinite;
 	}
-	.charging .sword {
-		animation: summon 1.8s ease-in-out both;
+	.rolling .sword {
+		animation: tremble 1.7s linear both;
 	}
-	.charging .aura {
-		animation: charge 1.8s ease-in-out both;
+	/* Two quick sweeps, then a crawl from the left: will it cross out of the green? */
+	.rolling .needle {
+		animation: sweep 1.7s both;
 	}
-	.charging .orbit {
-		animation: ring 1.8s ease-in-out both;
+	.waiting:not(.rolling) .needle {
+		left: 0;
 	}
-	.charging .hint {
-		animation: breathe 0.8s infinite alternate;
+	.rolling .aura {
+		animation: charge 1.7s ease-in both;
+	}
+	.rolling .orbit {
+		animation: ring 1.7s ease-in both;
 	}
 	.success .sword {
 		animation: strike 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both;
@@ -240,23 +327,105 @@
 			transform: rotate(var(--angle)) translateY(-35px);
 		}
 	}
-	@keyframes summon {
+	@keyframes sweep {
 		0% {
-			transform: translateY(25px) scale(0.8);
-			opacity: 0.5;
+			left: 0;
+			animation-timing-function: ease-in-out;
 		}
-		65% {
-			transform: translateY(-12px) scale(1.05);
-			filter: drop-shadow(0 0 28px #ffdf8d);
+		22% {
+			left: 100%;
+			animation-timing-function: ease-in-out;
 		}
-		85% {
-			transform: translate(-3px, -12px) scale(1.08);
-		}
-		95% {
-			transform: translate(3px, -12px) scale(1.08);
+		44% {
+			left: 0;
+			animation-timing-function: cubic-bezier(0.12, 0.75, 0.25, 1);
 		}
 		100% {
-			transform: translateY(-12px) scale(1.08);
+			left: var(--landing);
+		}
+	}
+	/* The shaking grows until the needle stops. */
+	@keyframes tremble {
+		0% {
+			transform: none;
+		}
+		4.4% {
+			transform: translate(-1px, 0px) scale(1);
+		}
+		8.8% {
+			transform: translate(1.3px, -0.6px) scale(1.006);
+		}
+		13.2% {
+			transform: translate(-1.6px, -1.1px) scale(1.012);
+		}
+		17.6% {
+			transform: translate(2px, -1.7px) scale(1.018);
+		}
+		22% {
+			transform: translate(-2.3px, -2.2px) scale(1.024);
+		}
+		26.4% {
+			transform: translate(2.6px, -2.8px) scale(1.03);
+		}
+		30.8% {
+			transform: translate(-2.9px, -3.3px) scale(1.036);
+		}
+		35.2% {
+			transform: translate(3.2px, -3.9px) scale(1.042);
+		}
+		39.6% {
+			transform: translate(-3.6px, -4.4px) scale(1.048);
+		}
+		44% {
+			transform: translate(3.9px, -5px) scale(1.054);
+		}
+		48.4% {
+			transform: translate(-4.2px, -5.5px) scale(1.06);
+		}
+		52.8% {
+			transform: translate(4.5px, -6.1px) scale(1.066);
+		}
+		57.2% {
+			transform: translate(-4.8px, -6.6px) scale(1.072);
+		}
+		61.6% {
+			transform: translate(5.2px, -7.2px) scale(1.078);
+		}
+		66% {
+			transform: translate(-5.5px, -7.7px) scale(1.084);
+		}
+		70.4% {
+			transform: translate(5.8px, -8.3px) scale(1.09);
+		}
+		74.8% {
+			transform: translate(-6.1px, -8.8px) scale(1.096);
+		}
+		79.2% {
+			transform: translate(6.4px, -9.4px) scale(1.102);
+		}
+		83.6% {
+			transform: translate(-6.8px, -9.9px) scale(1.108);
+		}
+		88% {
+			transform: translate(7.1px, -10.5px) scale(1.114);
+		}
+		92.4% {
+			transform: translate(-7.4px, -11px) scale(1.12);
+		}
+		96.8% {
+			transform: translate(7.7px, -11.6px) scale(1.126);
+		}
+		100% {
+			transform: translateY(-12px) scale(1.14);
+			filter: drop-shadow(0 0 32px #ffdf8d);
+		}
+	}
+	@keyframes flash {
+		from {
+			opacity: 0.95;
+		}
+		to {
+			opacity: 0;
 		}
 	}
 	@keyframes charge {
@@ -342,11 +511,6 @@
 			transform: none;
 		}
 	}
-	@keyframes breathe {
-		to {
-			opacity: 0.5;
-		}
-	}
 	@media (prefers-reduced-motion: reduce) {
 		*,
 		*::before,
@@ -354,7 +518,8 @@
 			animation: none !important;
 			transition: none !important;
 		}
-		.particles {
+		.particles,
+		.flash {
 			display: none;
 		}
 	}

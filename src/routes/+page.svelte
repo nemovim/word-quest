@@ -66,6 +66,7 @@
 			<HealthBar hp={currentHp} {maxHp} />
 			<ChestStash
 				{battle}
+				wide
 				onUpdate={(result) => {
 					battle = result.battle;
 				}}
@@ -121,8 +122,7 @@
 
 <style>
 	.adventure {
-		display: flex;
-		align-items: center;
+		display: grid;
 		gap: var(--spacing-3);
 		padding: var(--spacing-3);
 	}

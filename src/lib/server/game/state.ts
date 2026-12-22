@@ -11,15 +11,20 @@ import type {
 import type { User } from '$lib/shared/types/user.type';
 
 import {
+	BASE_ATTACK,
+	BASE_COMBO_RATE,
 	baseUpgradeChance,
 	COMBO_RATE_CAP,
 	monsterLevel,
 	monsterStats,
+	RESOURCE_YIELD_KINDS,
+	type MemoryUpgradeKind,
 	type ResourceYieldKind
 } from '$lib/shared/utils/game.util';
 
 export type Battle = BattleView & {
-	claims: { key: string; at: number }[];
+	/** Handled requests; a miss also keeps what it cost, in case the answer is accepted later. */
+	claims: { key: string; at: number; damage?: number; combo?: number }[];
 	opened: Record<string, StudyReward>;
 };
 export type GameState = {
@@ -34,11 +39,12 @@ export type GameState = {
 	comboUpgrades: number;
 	comboRate: number;
 	comboCount: number;
+	bestCombo?: number;
 	rebirthCount: number;
 	memoryShards: number;
 	baseSuccessUpgrades: number;
-	resourceYield: Record<ResourceYieldKind, number>;
-	resourceYieldUpgrades: Record<ResourceYieldKind, number>;
+	resourceYield: Record<MemoryUpgradeKind, number>;
+	resourceYieldUpgrades: Record<MemoryUpgradeKind, number>;
 	successfulUpgradeCount: number;
 	combatVersion?: number;
 	player?: PlayerHealth;
@@ -84,7 +90,7 @@ const schema = new mongoose.Schema({
 	lockUntil: { type: Number, default: 0 }
 });
 export const GameModel = mongoose.models.Game ?? mongoose.model('Game', schema);
-const COMBAT_VERSION = 14;
+const COMBAT_VERSION = 15;
 export const DEFAULT_ARMOR: ArmorStats = {
 	maxHp: 100,
 	maxHpUpgrades: 0,
@@ -93,7 +99,7 @@ export const DEFAULT_ARMOR: ArmorStats = {
 	defense: 0,
 	defenseUpgrades: 0
 };
-const DEFAULT_RESOURCE_YIELD = { gold: 0, iron: 0, silver: 0, stones: 0 };
+const DEFAULT_RESOURCE_YIELD = { attack: 0, loot: 0, chance: 0 };
 export const createInitialGameState = (): GameState => ({
 	combatVersion: COMBAT_VERSION,
 	silver: 0,
@@ -104,7 +110,7 @@ export const createInitialGameState = (): GameState => ({
 	chanceUpgrades: 0,
 	attackUpgrades: 0,
 	comboUpgrades: 0,
-	comboRate: 0,
+	comboRate: BASE_COMBO_RATE,
 	comboCount: 0,
 	rebirthCount: 0,
 	memoryShards: 0,
@@ -117,7 +123,7 @@ export const createInitialGameState = (): GameState => ({
 	iron: 0,
 	stones: 0,
 	weapon: 0,
-	attack: 10,
+	attack: BASE_ATTACK,
 	armor: { ...DEFAULT_ARMOR },
 	upgradeFailures: 0,
 	victories: 0
@@ -129,17 +135,16 @@ function nonnegativeInteger(value: unknown): number {
 function normalizeResourceRecord(
 	value: unknown,
 	integer = false
-): Record<ResourceYieldKind, number> {
+): Record<MemoryUpgradeKind, number> {
 	return {
-		gold: normalizeResourceAmount(value, 'gold', integer),
-		iron: normalizeResourceAmount(value, 'iron', integer),
-		silver: normalizeResourceAmount(value, 'silver', integer),
-		stones: normalizeResourceAmount(value, 'stones', integer)
+		attack: normalizeResourceAmount(value, 'attack', integer),
+		loot: normalizeResourceAmount(value, 'loot', integer),
+		chance: normalizeResourceAmount(value, 'chance', integer)
 	};
 }
 function normalizeResourceAmount(
 	value: unknown,
-	kind: ResourceYieldKind,
+	kind: MemoryUpgradeKind | ResourceYieldKind,
 	integer: boolean
 ): number {
 	if (!value || typeof value !== 'object') return 0;
@@ -205,7 +210,7 @@ function migrateLegacyBattleState(state: GameState): void {
 	}
 }
 
-function normalizeGameState(state: GameState, user: User): GameState {
+function normalizeGameState(state: GameState): GameState {
 	const hasUpgradeCounters = Number.isSafeInteger(state.attackUpgrades);
 	const historicalWeaponUpgrades =
 		nonnegativeInteger(hasUpgradeCounters ? state.attackUpgrades : state.weapon) +
@@ -221,6 +226,13 @@ function normalizeGameState(state: GameState, user: User): GameState {
 			nonnegativeInteger(state.armor?.killRecoveryUpgrades) +
 			nonnegativeInteger(state.armor?.defenseUpgrades);
 	const removedBaseUpgrades = Math.min(90, nonnegativeInteger(state.baseSuccessUpgrades));
+	// Upgrades that no longer exist: base success and one yield per resource. Refund their shards.
+	const refundedShards = [
+		removedBaseUpgrades,
+		...RESOURCE_YIELD_KINDS.map((kind) =>
+			normalizeResourceAmount(state.resourceYieldUpgrades, kind, true)
+		)
+	].reduce((sum, level) => sum + (level * (level + 1)) / 2, 0);
 	const normalizedState: GameState = {
 		...state,
 		silver: state.silver ?? 0,
@@ -231,22 +243,20 @@ function normalizeGameState(state: GameState, user: User): GameState {
 		chanceUpgrades: state.chargeVersion === 1 ? (state.chanceUpgrades ?? 0) : 0,
 		attackUpgrades: state.attackUpgrades ?? state.weapon,
 		comboUpgrades: state.comboUpgrades ?? 0,
-		comboRate: Math.min(COMBO_RATE_CAP, state.comboRate ?? 0),
+		comboRate: Math.min(COMBO_RATE_CAP, Math.max(BASE_COMBO_RATE, state.comboRate ?? 0)),
 		comboCount: Math.min(Number.MAX_SAFE_INTEGER, nonnegativeInteger(state.comboCount)),
 		rebirthCount: nonnegativeInteger(state.rebirthCount),
-		memoryShards:
-			nonnegativeInteger(state.memoryShards) +
-			(removedBaseUpgrades * (removedBaseUpgrades + 1)) / 2,
+		memoryShards: nonnegativeInteger(state.memoryShards) + refundedShards,
 		baseSuccessUpgrades: 0,
 		resourceYield: normalizeResourceRecord(state.resourceYield),
 		resourceYieldUpgrades: normalizeResourceRecord(state.resourceYieldUpgrades, true),
 		successfulUpgradeCount,
 		iron: state.iron ?? 0,
 		upgradeFailures: state.upgradeFailures ?? 0,
-		attack: state.attack ?? 10 + state.weapon * 3,
+		attack: state.attack ?? BASE_ATTACK + state.weapon * 3,
 		armor: { ...DEFAULT_ARMOR, ...state.armor }
 	};
-	return withUpgradeRate(normalizedState, user);
+	return withUpgradeRate(normalizedState);
 }
 
 export async function readGameState(user: User): Promise<GameSnapshot | null> {
@@ -260,11 +270,11 @@ export async function readGameState(user: User): Promise<GameSnapshot | null> {
 	const state = document.state;
 	const original = structuredClone(state);
 	migrateLegacyBattleState(state);
-	return { original, state: normalizeGameState(state, user) };
+	return { original, state: normalizeGameState(state) };
 }
 
-export function withUpgradeRate(state: GameState, user: User): GameState {
-	const base = baseUpgradeChance(user.currentLevel, state.rebirthCount);
+export function withUpgradeRate(state: GameState): GameState {
+	const base = baseUpgradeChance(state.resourceYield.chance);
 	return {
 		...state,
 		baseSuccessRate: base,

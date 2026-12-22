@@ -1,5 +1,3 @@
-export type QuizAnswerReview = 'new' | 'previous';
-
 export type WrongResult = {
 	correctAnswer?: string;
 	pronunciationText?: string;

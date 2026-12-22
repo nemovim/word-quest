@@ -42,9 +42,7 @@
 	--text-soft: oklch(0.53 0.035 var(--hue));
 	--shadow: oklch(0.35 0.05 var(--hue) / 16%);
 	--shadow-soft: oklch(0.35 0.05 var(--hue) / 7%);
-	--surface-shadow:
-		0 3px 0 var(--line),
-		0 10px 24px var(--shadow-soft);
+	--surface-shadow: 0 6px 20px var(--shadow-soft);
 
 	--primary: oklch(0.52 0.085 var(--brand-hue));
 	--primary-strong: oklch(0.42 0.075 var(--brand-hue));
@@ -160,6 +158,8 @@ button:disabled {
 	gap: var(--spacing-2);
 	width: fit-content;
 	min-height: 44px;
+	/* The edge is drawn outside the box, so it needs its own room to keep the gaps below even. */
+	margin-bottom: 4px;
 	border: 2px solid var(--button-border);
 	border-radius: var(--radius-md);
 	padding: 0.6rem 1.1rem;
@@ -173,8 +173,11 @@ button:disabled {
 		transform 0.1s ease;
 }
 
-.button:not(:disabled):not([aria-disabled='true']):hover {
-	filter: brightness(1.06);
+/* Only with a real pointer: on touch screens the hover colour would stick after a tap. */
+@media (hover: hover) {
+	.button:not(:disabled):not([aria-disabled='true']):hover {
+		filter: brightness(0.94);
+	}
 }
 
 .button:not(:disabled):not([aria-disabled='true']):active {
@@ -193,10 +196,9 @@ button:disabled[aria-busy='true'] {
 }
 
 .button.secondary {
-	--button-bg: var(--surface);
-	--button-edge: var(--line);
-	--button-ink: var(--text);
-	--button-border: var(--line);
+	--button-bg: oklch(0.86 0.045 75);
+	--button-edge: oklch(0.7 0.06 70);
+	--button-ink: var(--primary-strong);
 }
 
 .button.danger {
@@ -261,7 +263,7 @@ button:disabled[aria-busy='true'] {
 }
 
 .text-button:not(:disabled):hover {
-	color: var(--primary);
+	color: var(--primary-strong);
 }
 
 /* A selectable card wrapping a radio button or checkbox. */
@@ -319,7 +321,7 @@ button:disabled[aria-busy='true'] {
 }
 
 .segmented > :is(a, button):not(:disabled, [aria-pressed='true'], [aria-current='page']):hover {
-	color: var(--primary);
+	color: var(--primary-strong);
 }
 
 .segmented > :is([aria-pressed='true'], [aria-current='page']) {
@@ -413,6 +415,11 @@ button:disabled[aria-busy='true'] {
 	border-radius: var(--radius-lg);
 	background: var(--surface);
 	box-shadow: var(--surface-shadow);
+}
+
+/* Cards of the quiz screen: small, and all with the same inner edge. */
+.game-card.compact {
+	padding: var(--spacing-3);
 }
 
 .game-inset,

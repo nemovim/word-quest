@@ -6,14 +6,12 @@
 		open,
 		locked,
 		label,
-		rare = false,
 		onDismiss,
 		children
 	}: {
 		open: boolean;
 		locked: boolean;
 		label: string;
-		rare?: boolean;
 		onDismiss: () => void;
 		children: Snippet;
 	} = $props();
@@ -28,7 +26,6 @@
 
 <dialog
 	bind:this={dialog}
-	class:rare
 	aria-label={label}
 	oncancel={(event) => {
 		event.preventDefault();
@@ -61,10 +58,6 @@
 		overscroll-behavior: contain;
 		color: var(--text);
 		background: radial-gradient(ellipse at 50% 40%, var(--surface), var(--gold-soft) 75%);
-	}
-
-	dialog.rare {
-		background: radial-gradient(ellipse at 50% 40%, var(--gold-soft), var(--gold) 90%);
 	}
 
 	.stage {

@@ -17,17 +17,20 @@ import {
 	type GameState
 } from '$lib/server/game/state';
 import {
+	BASE_ATTACK,
+	BASE_COMBO_RATE,
 	COMBAT_PERCENT_CAP,
 	COMBO_RATE_CAP,
-	RESOURCE_YIELD_NAMES,
-	RESOURCE_YIELD_UPGRADE_COST,
-	RESOURCE_YIELD_UPGRADE_GAINS,
+	MEMORY_UPGRADE_GAINS,
+	MEMORY_UPGRADE_NAMES,
 	UPGRADE_GAINS,
 	availableUpgradeLimit,
 	baseUpgradeChance,
+	isMemoryUpgradeKind,
 	isUpgradeKind,
-	isResourceYieldKind,
+	memoryUpgradeCost,
 	rebirthCost,
+	rebirthShards,
 	rebirthUpgradeTarget,
 	upgradeChance,
 	upgradeCost,
@@ -53,7 +56,7 @@ export async function actGame(user: User, form: FormData) {
 			);
 			snapshot = await readGameState(user);
 		}
-		const state = snapshot?.state ?? withUpgradeRate(createInitialGameState(), user);
+		const state = snapshot?.state ?? withUpgradeRate(createInitialGameState());
 		return actGameLocked(user, form, action, state, snapshot?.original);
 	}
 	await GameModel.updateOne(
@@ -73,8 +76,7 @@ export async function actGame(user: User, form: FormData) {
 	if (locked.modifiedCount !== 1)
 		error(409, '다른 요청이 진행 중이거나 진행 상황이 바뀌었어요. 새로고침 후 다시 시도해 주세요.');
 	try {
-		const state =
-			(await readGameState(user))?.state ?? withUpgradeRate(createInitialGameState(), user);
+		const state = (await readGameState(user))?.state ?? withUpgradeRate(createInitialGameState());
 		return await actGameLocked(user, form, action, state);
 	} finally {
 		await GameModel.updateOne({ _id: user._id, lockUntil }, { $set: { lockUntil: 0 } });
@@ -171,7 +173,7 @@ function applyEquipmentUpgrade(
 		message = `${label} +${(next - previous).toFixed(1)}%p → ${next.toFixed(1)}%`;
 	}
 	if (kind === 'attack' || kind === 'income' || kind === 'combo') state.weapon += 1;
-	state.successRate = baseUpgradeChance(user.currentLevel, state.rebirthCount);
+	state.successRate = baseUpgradeChance(state.resourceYield.chance);
 	state.baseSuccessRate = state.successRate;
 	state.chanceUpgrades = 0;
 	state.successfulUpgradeCount += 1;
@@ -180,18 +182,21 @@ function applyEquipmentUpgrade(
 
 function applyMemoryUpgrade(form: FormData, state: GameState): string {
 	const resource = form.get('resource');
-	if (!isResourceYieldKind(resource)) error(400, '강화할 자원을 선택해 주세요.');
-	const cost = RESOURCE_YIELD_UPGRADE_COST(state.resourceYieldUpgrades[resource]);
+	if (!isMemoryUpgradeKind(resource)) error(400, '강화할 항목을 선택해 주세요.');
+	const cost = memoryUpgradeCost(state.resourceYieldUpgrades[resource]);
 	if (!Number.isSafeInteger(cost) || state.memoryShards < cost)
 		error(400, '기억의 파편이 부족해요.');
-	const range = RESOURCE_YIELD_UPGRADE_GAINS;
-	const increase = (range.min + randomInt(range.max - range.min + 1)) / range.scale;
+	if (resource === 'chance' && baseUpgradeChance(state.resourceYield.chance) >= 100)
+		error(400, '기본 성공률은 이미 100%예요.');
+	const range = MEMORY_UPGRADE_GAINS[resource];
+	const increase = range.min + randomInt(range.max - range.min + 1);
 	const nextYield = Math.round((state.resourceYield[resource] + increase) * 10) / 10;
-	if (!Number.isFinite(nextYield)) error(400, '자원 획득량을 더 이상 강화할 수 없어요.');
+	if (!Number.isFinite(nextYield)) error(400, '더 이상 강화할 수 없어요.');
 	state.memoryShards -= cost;
 	state.resourceYieldUpgrades[resource] += 1;
 	state.resourceYield[resource] = nextYield;
-	return `${RESOURCE_YIELD_NAMES[resource]} 획득량 +${increase.toFixed(1)}%p → ${state.resourceYield[resource].toFixed(1)}%`;
+	Object.assign(state, withUpgradeRate(state));
+	return `${MEMORY_UPGRADE_NAMES[resource]} +${increase}%p → ${nextYield}%`;
 }
 
 function applyRebirth(user: User, state: GameState): string {
@@ -214,29 +219,29 @@ function applyRebirth(user: User, state: GameState): string {
 		error(400, '환생에 필요한 자원이 부족해요.');
 
 	state.rebirthCount = nextRebirth;
-	state.memoryShards += nextRebirth;
+	state.memoryShards += rebirthShards(nextRebirth);
 	state.gold = 0;
 	state.iron = 0;
 	state.silver = 0;
 	state.stones = 0;
 	state.weapon = 0;
-	state.attack = 10;
+	state.attack = BASE_ATTACK;
 	state.attackUpgrades = 0;
 	state.hitGold = 1;
 	state.incomeUpgrades = 0;
-	state.comboRate = 0;
+	state.comboRate = BASE_COMBO_RATE;
 	state.comboUpgrades = 0;
 	state.comboCount = 0;
 	state.armor = { ...DEFAULT_ARMOR };
 	state.successfulUpgradeCount = 0;
-	state.successRate = baseUpgradeChance(user.currentLevel, state.rebirthCount);
+	state.successRate = baseUpgradeChance(state.resourceYield.chance);
 	state.baseSuccessRate = state.successRate;
 	state.chanceUpgrades = 0;
 	state.upgradeFailures = 0;
 	state.victories = 0;
 	state.player = undefined;
 	state.battle = createFreshBattle(user.currentLevel);
-	return `환생 ${nextRebirth}회 완료 · 기억의 파편 +${nextRebirth}`;
+	return `환생 ${nextRebirth}회 완료 · 기억의 파편 +${rebirthShards(nextRebirth)}`;
 }
 
 async function actGameLocked(
