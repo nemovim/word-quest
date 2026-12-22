@@ -10,7 +10,8 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			// Run next to the database (AWS Seoul); every request makes several queries.
+			adapter: adapter({ regions: ['icn1'] })
 		})
 	],
 	test: {
