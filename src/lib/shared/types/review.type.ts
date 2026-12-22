@@ -27,8 +27,3 @@ export type ReviewEntity = ReviewCreate & {
 };
 
 export type Review = ReviewEntity;
-
-export type LevelReview = Pick<
-	ReviewEntity,
-	'vocaId' | 'reviewStage' | 'correctCount' | 'wrongCount' | 'lastReviewedAt'
->;

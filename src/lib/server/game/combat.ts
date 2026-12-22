@@ -25,7 +25,8 @@ import {
 	monsterStats,
 	pickMonster,
 	monsterLevel,
-	wordCombatAmount,
+	battleAttack,
+	incomingDamage,
 	chestMaterialAmount,
 	NORMAL_CHEST_DROP_CHANCE,
 	GOLEM_STONE_DROP_CHANCE,
@@ -138,10 +139,10 @@ type MonsterDropKind = 'slime' | 'mushroom' | 'bat' | 'golem';
 
 const ALL_MONSTER_DROP_KINDS: readonly MonsterDropKind[] = ['slime', 'mushroom', 'bat', 'golem'];
 
-function calculateComboBonus(state: GameState): number {
+function calculateComboBonus(state: GameState, attack: number): number {
 	if (state.comboCount < 2 || state.comboRate <= 0) return 0;
 	const comboRate = state.comboCount * state.comboRate;
-	return Math.max(1, Math.floor((state.attack * comboRate) / 100));
+	return Math.max(1, Math.floor((attack * comboRate) / 100));
 }
 
 function grantMonsterKindDrop(
@@ -225,10 +226,11 @@ export async function rewardStudy(
 			if (battle.claims.some((claim) => claim.key === `hit:${key}`)) return reward;
 			battle.claims.push({ key: `hit:${key}`, at: Date.now() });
 			state.comboCount = Math.min(Number.MAX_SAFE_INTEGER, state.comboCount + 1);
-			const comboBonus = calculateComboBonus(state);
+			const attack = battleAttack(state.attack, battle.level ?? 10);
+			const comboBonus = calculateComboBonus(state, attack);
 			reward.combo = state.comboCount >= 2 ? state.comboCount : 0;
 			if (reward.combo) reward.comboBonus = comboBonus;
-			reward.damage = Math.min(battle.hp, state.attack + comboBonus);
+			reward.damage = Math.min(battle.hp, attack + comboBonus);
 			battle.hp -= reward.damage;
 			reward.gold = state.hitGold * (battle.boss ? 2 : 1);
 			state.gold += reward.gold;
@@ -259,8 +261,6 @@ export async function handlePass(
 			if (battle.claims.some((claim) => claim.key === `pass:${key}`)) return reward;
 			state.comboCount = 0;
 			battle.claims.push({ key: `pass:${key}`, at: Date.now() });
-			reward.healing = Math.min(wordCombatAmount(level, 3), battle.maxHp - battle.hp);
-			battle.hp += reward.healing;
 			if (sessionId) {
 				const player = assertPlayer(state, sessionId);
 				reward.playerDamage = damagePlayer(player, level, battle.boss, state.armor.defense);
@@ -284,8 +284,7 @@ function recoverPlayer(player?: PlayerHealth) {
 	player.healedAt = player.hp === player.maxHp ? now : player.healedAt + minutes * 60000;
 }
 function damagePlayer(player: PlayerHealth, level: number, boss: boolean, defense: number) {
-	const incoming = Math.round(wordCombatAmount(level, boss ? 3 : 2) * 0.9);
-	const reduced = Math.max(1, Math.round(incoming * (1 - defense / 100)));
+	const reduced = incomingDamage(level, boss, defense);
 	const damage = Math.min(player.hp, reduced);
 	player.hp -= damage;
 	if (player.hp === 0) player.recoverAt = Date.now() + RECOVERY_MS;
@@ -306,15 +305,19 @@ function assertPlayer(state: GameState, sessionId: string) {
 		error(409, '탐험이 종료되었어요. 대시보드에서 다시 출발해 주세요.');
 	return state.player;
 }
-export async function readExploration(user: User, sessionId: string): Promise<GameSnapshot> {
+export async function readExploration(
+	user: User,
+	sessionId: string,
+	practice = false
+): Promise<GameSnapshot> {
 	const snapshot = await readGameState(user);
 	if (!snapshot) error(409, '탐험이 종료되었어요. 대시보드에서 다시 출발해 주세요.');
-	assertPlayer(snapshot.state, sessionId);
+	if (practice) {
+		const player = snapshot.state.player;
+		if (!player || player.id !== sessionId || player.hp !== 0)
+			error(409, '탐험 상태가 바뀌었어요. 다시 불러와 주세요.');
+	} else assertPlayer(snapshot.state, sessionId);
 	return snapshot;
-}
-export async function assertExploring(user: User, sessionId: string) {
-	const { state } = await readExploration(user, sessionId);
-	return state.player!;
 }
 export async function beginExploration(user: User): Promise<CombatUpdate> {
 	return mutateCombat(user, (state) => {

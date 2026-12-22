@@ -11,9 +11,9 @@ import { checkQuizAnswer, passQuizAnswer } from '$lib/usecases/quiz.usecase';
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	try {
-		const { sessionId, actionId, ...payload } = await parseCheckPayload(request);
+		const { sessionId, actionId, practice, ...payload } = await parseCheckPayload(request);
 		const [exploration, word] = await Promise.all([
-			readExploration(locals.user, sessionId),
+			readExploration(locals.user, sessionId, practice),
 			getVocaById(payload.vocaId)
 		]);
 		let latestUser = locals.user;
@@ -29,7 +29,7 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 		);
 		// A synonym that does not fit the sentence is a free retry: no damage.
 		const combat =
-			result.status === 'wrong' && result.isSynonym
+			practice || (result.status === 'wrong' && result.isSynonym)
 				? null
 				: result.status === 'correct'
 					? await rewardStudy(latestUser, `${sessionId}:${actionId}`, sessionId, exploration)
@@ -50,9 +50,24 @@ export const POST: RequestHandler = async ({ locals, request }) => {
 							);
 		const answer =
 			result.status === 'wrong' && combat?.player?.hp === 0
-				? await passQuizAnswer({ ...payload, user: locals.user }, word)
+				? await passQuizAnswer(
+						{
+							...payload,
+							user: locals.user,
+							onUserUpdated: (user) => {
+								latestUser = user;
+							}
+						},
+						word
+					)
 				: {};
-		return json({ ...result, ...answer, status: result.status, combat });
+		return json({
+			level: latestUser.currentLevel,
+			...result,
+			...answer,
+			status: result.status,
+			combat
+		});
 	} catch (error) {
 		if (error instanceof NewVocaLimitError) {
 			return new Response(error.message, { status: 429 });

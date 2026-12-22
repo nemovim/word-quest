@@ -9,7 +9,6 @@ import {
 	beginExploration,
 	refreshPlayer,
 	hurtPlayer,
-	assertExploring,
 	readExploration,
 	loadGame,
 	rewardStudy,
@@ -19,6 +18,8 @@ import {
 import {
 	pickMonster,
 	monsterLevel,
+	battleAttack,
+	incomingDamage,
 	monsterStats,
 	baseUpgradeChance,
 	upgradeChance,
@@ -32,7 +33,8 @@ import {
 	CHEST_STONE_GOLD_DIVISOR,
 	UPGRADE_GAINS,
 	availableUpgradeLimit,
-	vocabularyUpgradeLimit
+	vocabularyUpgradeLimit,
+	rebirthUpgradeTarget
 } from '$lib/shared/utils/game.util';
 
 const roll = vi.hoisted(() => vi.fn((max: number) => max - 1));
@@ -102,6 +104,23 @@ describe('game progression', () => {
 		}
 	});
 
+	it('keeps late rebirths attainable within the maximum vocabulary level', async () => {
+		const actor = { ...user, currentLevel: 10 };
+		await loadGame(actor);
+		for (const n of [90, 91, 100]) {
+			const target = rebirthUpgradeTarget(n);
+			expect(target).toBe(100);
+			expect(availableUpgradeLimit(10, n)).toBe(target);
+			Object.assign(stored.state, {
+				rebirthCount: n,
+				successfulUpgradeCount: target,
+				...rebirthCost(n + 1)
+			});
+			await actionAs(actor, 'rebirth');
+			expect(stored.state.rebirthCount).toBe(n + 1);
+			expect(stored.state.successRate).toBe(Math.min(100, n + 1));
+		}
+	});
 	it('requires both vocabulary level and rebirth progression for upgrades and rebirth', async () => {
 		expect(vocabularyUpgradeLimit(0)).toBe(0);
 		expect(vocabularyUpgradeLimit(0.5)).toBe(5);
@@ -655,11 +674,11 @@ describe('persistent monster and treasure chests', () => {
 		expect((await rewardStudy(user, 'a')).battle.hp).toBe(22);
 		expect((await rewardStudy(user, 'b')).battle.hp).toBe(10);
 		expect(stored.state.comboCount).toBe(2);
-		expect((await handlePass(user, 'c')).reward.healing).toBe(9);
+		expect((await handlePass(user, 'c')).reward.healing).toBe(0);
 		expect(stored.state.comboCount).toBe(0);
-		expect((await handlePass(user, 'c')).battle.hp).toBe(19);
-		expect((await handlePass(user, 'd', 10)).battle.hp).toBe(32);
-		expect((await loadGame(user)).battle.hp).toBe(32);
+		expect((await handlePass(user, 'c')).battle.hp).toBe(10);
+		expect((await handlePass(user, 'd', 10)).battle.hp).toBe(10);
+		expect((await loadGame(user)).battle.hp).toBe(10);
 		await rewardStudy(user, 'after-pass-a');
 		await rewardStudy(user, 'after-pass-b');
 		expect(stored.state.comboCount).toBe(2);
@@ -846,8 +865,8 @@ describe('armor upgrades', () => {
 		const started = await beginExploration(user);
 		const id = started.player!.id;
 		Object.assign(stored.state.armor, { defense: 50, killRecovery: 3 });
-		expect((await hurtPlayer(user, id, 'wrong', 5)).reward.playerDamage).toBe(5);
-		expect((await handlePass(user, 'pass', 5, id)).reward.playerDamage).toBe(5);
+		expect((await hurtPlayer(user, id, 'wrong', 5)).reward.playerDamage).toBe(4);
+		expect((await handlePass(user, 'pass', 5, id)).reward.playerDamage).toBe(4);
 		expect((await rewardStudy(user, 'hit', id)).reward.playerHealing).toBeUndefined();
 		stored.state.player.hp = 99;
 		stored.state.battle.hp = 1;
@@ -905,13 +924,23 @@ describe('vocabulary-scaled monsters', () => {
 		});
 		expect(monsterStats(NaN).level).toBe(10);
 	});
+	it('keeps starter and rebirth fights short across all monster tiers', () => {
+		for (let tier = 10; tier <= 100; tier++) {
+			const attack = battleAttack(10, tier);
+			expect(Math.ceil(monsterStats(tier, true).maxHp / attack)).toBeLessThanOrEqual(40);
+			expect(battleAttack(14, tier)).toBeGreaterThan(attack);
+		}
+		expect(incomingDamage(10, false, 0)).toBe(8);
+		expect(incomingDamage(10, true, 0)).toBe(10);
+		expect(incomingDamage(10, true, 50)).toBe(5);
+	});
 	it('locks the monster tier until death and carries it into the chest', async () => {
 		const advanced = { ...user, currentLevel: 5.7 };
 		expect((await loadGame(advanced)).battle).toMatchObject({ level: 57, hp: 375 });
 		const hit = await rewardStudy(advanced, 'a');
 		expect(hit.reward.gold).toBe(1);
-		expect(hit.battle.hp).toBe(365);
-		expect((await loadGame({ ...user, currentLevel: 9 })).battle.hp).toBe(365);
+		expect(hit.battle.hp).toBe(337);
+		expect((await loadGame({ ...user, currentLevel: 9 })).battle.hp).toBe(337);
 		stored.state.attack = 1200;
 		roll.mockReturnValueOnce(99).mockReturnValueOnce(0);
 		const kill = await rewardStudy({ ...user, currentLevel: 9 }, 'b');
@@ -968,20 +997,20 @@ describe('continuous exploration health', () => {
 			await hurtPlayer(user, id, 'injury', 5);
 			vi.mocked(model.updateOne).mockClear();
 			clock.mockReturnValue(at + 59999);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(91);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(92);
 			expect(model.updateOne).not.toHaveBeenCalled();
 			clock.mockReturnValue(at + 60000);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(93);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(93);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(94);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(94);
 			expect(model.updateOne).toHaveBeenCalledTimes(1);
 			clock.mockReturnValue(at + 150000);
-			expect((await loadGame(user)).player!.hp).toBe(95);
+			expect((await loadGame(user)).player!.hp).toBe(96);
 			clock.mockReturnValue(at + 180000);
-			expect((await beginExploration(user)).player!.hp).toBe(97);
+			expect((await beginExploration(user)).player!.hp).toBe(98);
 			clock.mockReturnValue(at + 3600000);
 			expect((await refreshPlayer(user, id)).player!.hp).toBe(100);
 			await hurtPlayer(user, id, 'new-injury', 5);
-			expect((await refreshPlayer(user, id)).player!.hp).toBe(91);
+			expect((await refreshPlayer(user, id)).player!.hp).toBe(92);
 		} finally {
 			clock.mockRestore();
 		}
@@ -1007,9 +1036,9 @@ describe('continuous exploration health', () => {
 		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(96);
 		expect((await hurtPlayer(user, id, 'a', 2.4)).player!.hp).toBe(96);
 		expect((await beginExploration(user)).player).toMatchObject({ id, hp: 96, maxHp: 100 });
-		for (let i = 0; i < 6; i++) await hurtPlayer(user, id, `hit-${i}`, 10);
+		for (let i = 0; i < 12; i++) await hurtPlayer(user, id, `hit-${i}`, 10);
 		expect((await loadGame(user)).player!.hp).toBe(0);
-		await expect(assertExploring(user, id)).rejects.toBeDefined();
+		await expect(readExploration(user, id)).rejects.toBeDefined();
 		await expect(rewardStudy(user, 'dead', id)).rejects.toBeDefined();
 		const recoverAt = stored.state.player.recoverAt;
 		expect(recoverAt).toBeGreaterThan(Date.now() + 599000);
@@ -1024,7 +1053,7 @@ describe('continuous exploration health', () => {
 		await expect(hurtPlayer(user, id, 'stale', 1)).rejects.toBeDefined();
 	});
 	it.each([false, true])(
-		'passes heal the monster, trigger normal retaliation and cannot bypass recovery (boss=%s)',
+		'passes preserve monster HP, trigger normal retaliation and cannot bypass recovery (boss=%s)',
 		async (boss) => {
 			const start = await beginExploration(user);
 			const id = start.player!.id;
@@ -1032,7 +1061,7 @@ describe('continuous exploration health', () => {
 			stored.state.battle.hp = 20;
 			const first = await handlePass(user, `${id}:pass`, 2.4, id);
 			expect(first.reward).toMatchObject({
-				healing: 7,
+				healing: 0,
 				playerCritical: false,
 				playerDamage: boss ? 6 : 4
 			});
@@ -1046,11 +1075,11 @@ describe('continuous exploration health', () => {
 			await expect(beginExploration(user)).rejects.toMatchObject({ status: 429 });
 		}
 	);
-	it('heals the monster on pass up to its maximum health', async () => {
+	it('keeps progress on pass', async () => {
 		await rewardStudy(user, 'a');
 		await rewardStudy(user, 'b');
-		expect((await handlePass(user, 'skip', 1.1)).reward.healing).toBe(3);
-		expect((await handlePass(user, 'skip2', 10)).battle.hp).toBe(32);
+		expect((await handlePass(user, 'skip', 1.1)).reward.healing).toBe(0);
+		expect((await handlePass(user, 'skip2', 10)).battle.hp).toBe(12);
 	});
 	it('migrates fractional snapshots and buffs HP once while keeping wound ratio and chest tier', async () => {
 		await rewardStudy(user, 'a');

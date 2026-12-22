@@ -134,3 +134,31 @@ it('passes an explicit recheck through the standard correct-answer reward path',
 	);
 	expect(hurtPlayer).not.toHaveBeenCalled();
 });
+
+it('records practice without dealing damage or issuing rewards', async () => {
+	vi.clearAllMocks();
+	const user = makeUser();
+	vi.mocked(getVocaById).mockResolvedValue(makeVoca());
+	vi.mocked(checkQuizAnswer).mockResolvedValue({ status: 'correct' } as Awaited<
+		ReturnType<typeof checkQuizAnswer>
+	>);
+	const request = new Request('http://localhost/api/quiz/check', {
+		method: 'POST',
+		body: JSON.stringify({
+			sessionId: 'rest',
+			actionId: 'a',
+			turnId: 'turn',
+			practice: true,
+			vocaId: 'voca-1',
+			quizExampleId: 'example-1',
+			promptLang: 'ko',
+			answerLang: 'en',
+			answerText: 'apple'
+		})
+	});
+	const response = await POST({ locals: { user }, request } as Parameters<typeof POST>[0]);
+	expect(await response.json()).toMatchObject({ combat: null, status: 'correct' });
+	expect(readExploration).toHaveBeenCalledWith(user, 'rest', true);
+	expect(rewardStudy).not.toHaveBeenCalled();
+	expect(hurtPlayer).not.toHaveBeenCalled();
+});

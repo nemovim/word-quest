@@ -3,6 +3,9 @@ import { parseQuizTarget } from '$lib/usecases/quiz.usecase';
 
 type QuizActionPayload = {
 	sessionId?: string;
+	turnId?: string;
+	wrongAttempts?: number;
+	practice?: boolean;
 	actionId?: string;
 	vocaId?: string;
 	quizExampleId?: string;
@@ -48,6 +51,7 @@ export async function parseCheckPayload(request: Request) {
 
 	return {
 		...parseCombatPayload(payload),
+		...parseStudyTurn(payload),
 		...parseQuizTarget(payload),
 		answerText: payload.answerText,
 		isRetry: payload.isRetry ?? false,
@@ -60,6 +64,7 @@ export async function parsePassPayload(request: Request) {
 	const payload = (await request.json()) as QuizActionPayload;
 	return {
 		...parseCombatPayload(payload),
+		...parseStudyTurn(payload),
 		...parseQuizTarget(payload),
 		isRetry: payload.isRetry === true
 	};
@@ -108,4 +113,16 @@ function parseCombatPayload({ sessionId, actionId }: QuizActionPayload) {
 	)
 		throw new Error('Invalid exploration request.');
 	return { sessionId, actionId };
+}
+
+function parseStudyTurn(payload: QuizActionPayload) {
+	const { wrongAttempts, turnId } = payload;
+	if (
+		wrongAttempts != null &&
+		(!Number.isInteger(wrongAttempts) || wrongAttempts < 0 || wrongAttempts > 5)
+	)
+		throw new Error('Invalid retry count');
+	if (turnId != null && (typeof turnId !== 'string' || !turnId || turnId.length > 100))
+		throw new Error('Invalid turn');
+	return { turnId: turnId ?? payload.actionId, wrongAttempts, practice: payload.practice === true };
 }

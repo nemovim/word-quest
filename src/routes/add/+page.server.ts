@@ -11,9 +11,19 @@ import {
 	handleSearchAction
 } from '$lib/usecases/voca.usecase';
 
-export const load: PageServerLoad = async () => ({
-	vocaWithExamplesCount: await countVocasWithExamples()
-});
+const WORD_COUNT_TTL_MS = 10 * 60 * 1000;
+let wordCount = { value: 0, expiresAt: 0 };
+
+// Counting reads every quiz card, and this load reruns after each search.
+export const load: PageServerLoad = async () => {
+	if (Date.now() >= wordCount.expiresAt) {
+		wordCount = {
+			value: await countVocasWithExamples(),
+			expiresAt: Date.now() + WORD_COUNT_TTL_MS
+		};
+	}
+	return { vocaWithExamplesCount: wordCount.value };
+};
 
 export const actions = {
 	search: async ({ request }) => {
@@ -44,7 +54,11 @@ export const actions = {
 		return result;
 	},
 	memorize: async ({ locals, request }) => {
-		const result = await handleMemorizeAction(getRequestUserId(locals), await request.formData());
+		const result = await handleMemorizeAction(
+			getRequestUserId(locals),
+			await request.formData(),
+			locals.user.learningResetId ?? null
+		);
 
 		if (!result.success) {
 			return fail(result.status, result);

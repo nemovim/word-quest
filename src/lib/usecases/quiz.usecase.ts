@@ -20,9 +20,7 @@ import {
 	hasPendingReportForVoca
 } from '$lib/repositories/quiz-report.repository';
 import {
-	countAnsweredReviewsByVoca,
 	findDueReviewGroupsByUser,
-	findRecentDistinctAnsweredReviews,
 	findReviewByUserAndVoca,
 	findReviewVocaIdsByUser,
 	findReviewedVocaIdsByUserDirection,
@@ -32,8 +30,6 @@ import {
 	findOtherTargetTextsBySourceText,
 	findPermanentlyExcludedVocaIds,
 	findVocaByIds,
-	findVocaDifficultiesByIds,
-	getCachedPermanentlyExcludedVocaIds,
 	getVocaById,
 	updateVocaDifficultyIfCurrent
 } from '$lib/repositories/voca.repository';
@@ -43,7 +39,7 @@ import {
 } from '$lib/server/examples/cmu-pronunciation';
 import { judgeAnswer, judgeSynonymAnswer } from '$lib/services/ai-judge.service';
 import { findCachedJudge, saveJudgeResult } from '$lib/services/answer-memo.service';
-import { rebuildUserLevel, saveUser } from '$lib/services/user.service';
+import { rateAnswer, ratingExperience } from '$lib/services/user.service';
 import { calculateAdjustedDifficulty } from '$lib/services/voca.service';
 import {
 	AI_JUDGE_REASON_CODES,
@@ -69,8 +65,10 @@ import {
 } from '$lib/shared/utils/quiz-feedback.util';
 import { pickWeightedQuizExample } from '$lib/shared/utils/quiz.util';
 import {
+	answerScore,
 	applyCorrectToReview,
 	applyPassToReview,
+	getNextDueAt,
 	getReviewStageLabel,
 	isFirstReviewResult,
 	normalizeReviewStage
@@ -87,6 +85,8 @@ type QuizTarget = {
 type QuizBaseRequest = QuizTarget & {
 	user: User;
 	isRetry?: boolean;
+	turnId?: string;
+	wrongAttempts?: number;
 	onUserUpdated?: (user: User) => void;
 };
 
@@ -359,23 +359,6 @@ function getEnglishPronunciationIpa(currentVoca: Voca, example: QuizExample): st
 	return storedCmuPronunciationToIpa(lookup.words.map((word) => word.candidates[0]).join(' | '));
 }
 
-async function refreshUserLevel(currentUser: User, now: Date): Promise<User> {
-	const cachedExcluded = getCachedPermanentlyExcludedVocaIds();
-	let excluded: string[];
-	if (cachedExcluded != null) {
-		excluded = cachedExcluded;
-	} else {
-		const reviewVocaIds = await findReviewVocaIdsByUser(currentUser._id);
-		excluded = await findPermanentlyExcludedVocaIds(reviewVocaIds);
-	}
-	const levelReviews = await findRecentDistinctAnsweredReviews(currentUser._id, 500, excluded);
-	const levelVocaIds = levelReviews.map((currentReview) => currentReview.vocaId);
-	const levelVocas = levelVocaIds.length === 0 ? [] : await findVocaDifficultiesByIds(levelVocaIds);
-	const nextUser = rebuildUserLevel(currentUser, levelReviews, levelVocas, now);
-
-	return nextUser === currentUser ? currentUser : await saveUser(nextUser);
-}
-
 async function loadQuizTargetContext(request: QuizTarget, loadedVoca?: Voca) {
 	const [currentVoca, currentQuizCard] = await Promise.all([
 		loadedVoca ?? getVocaById(request.vocaId),
@@ -430,23 +413,9 @@ async function loadQuizReview(request: QuizBaseRequest, now: Date): Promise<Revi
 async function adjustDifficultyAfterFirstResult(
 	currentVoca: Voca,
 	request: QuizBaseRequest,
-	isCorrect: boolean
+	isCorrect: number
 ): Promise<void> {
-	if (
-		currentVoca.difficultyLevel == null ||
-		request.promptLang !== KOREAN_LANGUAGE_CODE ||
-		request.answerLang !== currentVoca.targetLang
-	) {
-		return;
-	}
-
 	try {
-		const answeredReviewCount = await countAnsweredReviewsByVoca(
-			currentVoca._id,
-			KOREAN_LANGUAGE_CODE,
-			currentVoca.targetLang
-		);
-		const previousSampleCount = Math.max(0, answeredReviewCount - 1);
 		let expectedVoca = currentVoca;
 
 		for (let attempt = 0; attempt < DIFFICULTY_UPDATE_RETRY_LIMIT; attempt += 1) {
@@ -458,17 +427,14 @@ async function adjustDifficultyAfterFirstResult(
 				expectedVoca.difficultyLevel,
 				request.user.currentLevel,
 				isCorrect,
-				previousSampleCount
+				expectedVoca.difficultyCount ?? 0
 			);
-
-			if (nextDifficultyLevel === expectedVoca.difficultyLevel) {
-				return;
-			}
 
 			const updatedVoca = await updateVocaDifficultyIfCurrent(
 				expectedVoca._id,
 				expectedVoca.difficultyLevel,
-				nextDifficultyLevel
+				nextDifficultyLevel,
+				expectedVoca.difficultyCount
 			);
 
 			if (updatedVoca != null) {
@@ -575,15 +541,23 @@ export async function loadQuizPage(
 		unavailableVocaIds
 	);
 	const reviewed = dueReviewGroups.reviewed.slice(0, DEFAULT_QUIZ_SESSION_SIZE);
-	const hasDueReviews = reviewed.length > 0;
-	const availableReviews = hasDueReviews
-		? reviewed
-		: dueReviewGroups.new.slice(0, DEFAULT_QUIZ_SESSION_SIZE);
-	const dueVocaIds = Array.from(new Set(availableReviews.map((reviewItem) => reviewItem.vocaId)));
+	const reviewSlots =
+		reviewed.length >= DEFAULT_QUIZ_SESSION_SIZE
+			? DEFAULT_QUIZ_SESSION_SIZE - 1
+			: Math.round(DEFAULT_QUIZ_SESSION_SIZE * 0.8);
+	const selected = reviewed.slice(0, reviewSlots);
+	const availableReviews = [
+		...selected,
+		...dueReviewGroups.new.slice(0, DEFAULT_QUIZ_SESSION_SIZE - selected.length)
+	];
+	const reserve = reviewed.slice(selected.length);
+	const dueVocaIds = Array.from(
+		new Set([...availableReviews, ...reserve].map((reviewItem) => reviewItem.vocaId))
+	);
 	const [dueQuizCards, dueVocas, reviewedVocaIds] = await Promise.all([
 		dueVocaIds.length === 0 ? [] : findQuizCardsByVocaIds(dueVocaIds),
 		dueVocaIds.length === 0 ? [] : findVocaByIds(dueVocaIds),
-		!hasDueReviews && availableReviews.length < DEFAULT_QUIZ_SESSION_SIZE
+		availableReviews.length < DEFAULT_QUIZ_SESSION_SIZE
 			? findReviewedVocaIdsByUserDirection(currentUser._id, directionField, KOREAN_LANGUAGE_CODE)
 			: null
 	]);
@@ -597,7 +571,7 @@ export async function loadQuizPage(
 	);
 
 	const candidateLimit = DEFAULT_QUIZ_SESSION_SIZE - encounters.length;
-	if (!hasDueReviews && candidateLimit > 0) {
+	if (candidateLimit > 0) {
 		const knownVocaIds =
 			reviewedVocaIds ??
 			(await findReviewedVocaIdsByUserDirection(
@@ -606,13 +580,21 @@ export async function loadQuizPage(
 				KOREAN_LANGUAGE_CODE
 			));
 		const candidates = await findNewQuizCandidates({
-			currentLevel: currentUser.currentLevel,
-			excludedVocaIds: [...new Set([...knownVocaIds, ...unavailableVocaIds])],
-			limit: candidateLimit
+			currentLevel: Math.round(currentUser.currentLevel),
+			challengeOffset: 1 + Math.round(2 * Math.exp(-ratingExperience(currentUser) / 10)),
+			excludedVocaIds: [...new Set([...knownVocaIds, ...dueVocaIds, ...unavailableVocaIds])],
+			limit: candidateLimit,
+			...(currentUser.learningGoal == null || currentUser.learningGoal === 'all'
+				? {}
+				: { learningTag: currentUser.learningGoal })
 		});
 		encounters.push(...buildEncountersFromCandidates(candidates, directionMode, lastQuizExampleId));
 	}
 
+	if (encounters.length < DEFAULT_QUIZ_SESSION_SIZE && reserve.length) {
+		const extra = buildEncountersFromReviews(reserve, quizCardMap, vocaMap);
+		encounters.push(...extra.encounters.slice(0, DEFAULT_QUIZ_SESSION_SIZE - encounters.length));
+	}
 	return {
 		directionMode,
 		encounters,
@@ -662,22 +644,36 @@ async function recordQuizResult(
 	now: Date,
 	synonym?: SynonymAcceptance
 ): Promise<QuizSolvedFeedback> {
-	await assertVocaRecordable(currentVoca, request.vocaId);
-
-	const currentReview = await loadQuizReview(request, now);
+	const [currentReview] = await Promise.all([
+		loadQuizReview(request, now),
+		assertVocaRecordable(currentVoca, request.vocaId)
+	]);
 	const isFirstResult = isFirstReviewResult(currentReview);
 
+	const misses = request.wrongAttempts ?? (request.isRetry ? 1 : 0);
+	const score = answerScore(result, misses);
 	const nextReview =
 		result === 'pass'
 			? applyPassToReview(currentReview as Review, currentExample._id, now)
 			: applyCorrectToReview(currentReview as Review, currentExample._id, now);
-	const savedReview = await upsertReview(toReviewCreate(nextReview, currentExample._id));
+	if (result === 'correct' && misses > 0) {
+		nextReview.reviewStage = Math.min(nextReview.reviewStage, misses === 1 ? 2 : 1);
+		nextReview.dueAt = getNextDueAt(nextReview.reviewStage, now);
+	}
+	const updatedUser =
+		currentVoca.difficultyLevel == null
+			? request.user
+			: rateAnswer(request.user, currentVoca.difficultyLevel, score, currentReview, now);
+	const savedReview = await upsertReview(
+		toReviewCreate(nextReview, currentExample._id),
+		request.user.learningResetId ?? null,
+		{ before: request.user, after: updatedUser, first: isFirstResult, turnId: request.turnId }
+	);
 
 	if (isFirstResult) {
-		await adjustDifficultyAfterFirstResult(currentVoca, request, result === 'correct');
+		await adjustDifficultyAfterFirstResult(currentVoca, request, score);
 	}
 
-	const updatedUser = await refreshUserLevel(request.user, now);
 	request.onUserUpdated?.(updatedUser);
 
 	return buildSolvedFeedback(
@@ -772,36 +768,20 @@ async function judgeSynonymCandidate(
 	}
 }
 
-export async function checkQuizAnswer(
-	request: {
-		user: User;
-		vocaId: string;
-		quizExampleId: string;
-		promptLang: LanguageCode;
-		answerLang: LanguageCode;
-		answerText: string;
-		isRetry?: boolean;
-		passOnWrong?: boolean;
-		recheck?: boolean;
-		onUserUpdated?: (user: User) => void;
-	},
-	loadedVoca?: Voca
-) {
-	const now = new Date();
-	const { currentVoca, currentExample, correctAnswerText, judgePrompt } =
-		await loadQuizTargetContext(request, loadedVoca);
+type QuizAnswerRequest = QuizTarget & { answerText: string; recheck?: boolean };
+type QuizAnswerVerdict =
+	| { correct: true; synonym?: SynonymAcceptance }
+	| { correct: false; feedback: QuizWrongFeedback; unavailable?: boolean };
+
+async function evaluateQuizAnswer(
+	request: QuizAnswerRequest,
+	{ currentVoca, correctAnswerText, judgePrompt }: Awaited<ReturnType<typeof loadQuizTargetContext>>
+): Promise<QuizAnswerVerdict> {
 	const normalizedAnswerText = normalizeAnswer(request.answerText, request.answerLang);
 	const normalizedTargetText = normalizeAnswer(correctAnswerText, request.answerLang);
 
 	if (normalizedAnswerText === normalizedTargetText) {
-		return recordQuizResult(
-			request,
-			'correct',
-			currentVoca,
-			currentExample,
-			correctAnswerText,
-			now
-		);
+		return { correct: true };
 	}
 
 	const recheck = request.recheck === true;
@@ -839,42 +819,66 @@ export async function checkQuizAnswer(
 			error(503, '답안을 재검토하지 못했습니다. 다시 시도해 주세요.');
 
 		if (synonymMemo?.reasonCode === AI_JUDGE_REASON_CODES.ALTERNATE_ANSWER) {
-			return recordQuizResult(
-				request,
-				'correct',
-				currentVoca,
-				currentExample,
-				correctAnswerText,
-				now,
-				{ answerText: request.answerText.trim(), nuanceHint: getSynonymNuanceHint(synonymMemo) }
-			);
+			return {
+				correct: true,
+				synonym: {
+					answerText: request.answerText.trim(),
+					nuanceHint: getSynonymNuanceHint(synonymMemo)
+				}
+			};
 		}
 
 		// A synonym in the wrong form or context is a free retry; a clearly different
 		// meaning (WordNet lists every sense of a word) is graded as a normal wrong answer.
 		if (synonym != null && synonymMemo?.reasonCode !== AI_JUDGE_REASON_CODES.MEANING) {
-			return buildSynonymRetryFeedback(synonymMemo, correctAnswerText);
+			return {
+				correct: false,
+				feedback: buildSynonymRetryFeedback(synonymMemo, correctAnswerText),
+				unavailable: synonymMemo == null
+			};
 		}
 		currentMemo = synonymMemo ?? currentMemo;
-	}
-
-	if (request.passOnWrong) {
-		return recordQuizResult(request, 'pass', currentVoca, currentExample, correctAnswerText, now);
 	}
 
 	const canRecheck =
 		canReviewAnswer &&
 		(!currentMemo?.synonymJudged || (currentMemo.exampleContentKey == null && synonym == null));
 	return {
-		...buildWrongFeedback(
-			currentMemo,
-			currentMemo == null || (!currentMemo.synonymJudged && currentMemo.retryCount < 1),
-			correctAnswerText,
-			request.answerText,
-			request.answerLang
-		),
-		...(canRecheck ? { canRecheck: true } : {})
+		correct: false,
+		feedback: {
+			...buildWrongFeedback(
+				currentMemo,
+				currentMemo == null || (!currentMemo.synonymJudged && currentMemo.retryCount < 1),
+				correctAnswerText,
+				request.answerText,
+				request.answerLang
+			),
+			...(canRecheck ? { canRecheck: true } : {})
+		}
 	};
+}
+
+export async function checkQuizAnswer(
+	request: QuizBaseRequest & QuizAnswerRequest & { passOnWrong?: boolean },
+	loadedVoca?: Voca
+) {
+	const now = new Date();
+	const context = await loadQuizTargetContext(request, loadedVoca);
+	const verdict = await evaluateQuizAnswer(request, context);
+	const { currentVoca, currentExample, correctAnswerText } = context;
+	if (verdict.correct)
+		return recordQuizResult(
+			request,
+			'correct',
+			currentVoca,
+			currentExample,
+			correctAnswerText,
+			now,
+			verdict.synonym
+		);
+	if (request.passOnWrong && !verdict.feedback.isSynonym)
+		return recordQuizResult(request, 'pass', currentVoca, currentExample, correctAnswerText, now);
+	return verdict.feedback;
 }
 
 export async function revealQuizAnswer(request: QuizTarget) {
@@ -887,17 +891,7 @@ export async function revealQuizAnswer(request: QuizTarget) {
 	};
 }
 
-export async function passQuizAnswer(
-	request: {
-		user: User;
-		isRetry?: boolean;
-		vocaId: string;
-		quizExampleId: string;
-		promptLang: LanguageCode;
-		answerLang: LanguageCode;
-	},
-	loadedVoca?: Voca
-) {
+export async function passQuizAnswer(request: QuizBaseRequest, loadedVoca?: Voca) {
 	const now = new Date();
 	const { currentVoca, currentExample, correctAnswerText } = await loadQuizTargetContext(
 		request,

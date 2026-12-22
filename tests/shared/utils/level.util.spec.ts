@@ -1,8 +1,26 @@
 import { describe, expect, it } from 'vitest';
 
-import { getNearestRankLevelPercentile, getWeeklyLevelDelta } from '$lib/shared/utils/level.util';
+import {
+	formatLevel,
+	getNearestRankLevelPercentile,
+	getWeeklyLevelDelta
+} from '$lib/shared/utils/level.util';
 
 describe('level.util', () => {
+	it('truncates levels without dropping exact hundredths', () => {
+		expect(formatLevel(3.14999)).toBe('3.14');
+		expect(formatLevel(0.009)).toBe('0.00');
+		for (let i = 0; i <= 1000; i++) {
+			expect(formatLevel(i / 100)).toBe((i / 100).toFixed(2));
+		}
+	});
+
+	it('uses the displayed levels for weekly changes', () => {
+		expect(
+			getWeeklyLevelDelta(3.1499, [{ level: 3.141, recordedAt: new Date().toISOString() }])
+		).toBe(0);
+	});
+
 	it('falls back to level 1 when no learned difficulties exist', () => {
 		expect(getNearestRankLevelPercentile([], 0.75)).toBe(1);
 	});

@@ -3,14 +3,11 @@ import type { PartOfSpeech, Voca, VocaCreate } from '$lib/shared/types/voca.type
 import { normalizeSourceText, normalizeTargetText } from '$lib/repositories/voca.repository';
 import { MAX_LEVEL, MIN_LEVEL } from '$lib/shared/types/general.type';
 import { normalizeApostrophes } from '$lib/shared/utils/english-text.util';
-import { clampNumber, roundTo2 } from '$lib/shared/utils/general.util';
+import { clampNumber } from '$lib/shared/utils/general.util';
+import { getExpectedMastery } from '$lib/shared/utils/level.util';
 
-const DIFFICULTY_PROBABILITY_SCALE = 1.25;
-const DIFFICULTY_BASELINE_PROBABILITY = 0.8;
-const DIFFICULTY_BASELINE_LOGIT = Math.log(
-	DIFFICULTY_BASELINE_PROBABILITY / (1 - DIFFICULTY_BASELINE_PROBABILITY)
-);
-const DIFFICULTY_LEARNING_RATE = 1.2;
+const DIFFICULTY_LEARNING_RATE = 0.45;
+const MIN_DIFFICULTY_LEARNING_RATE = 0.02;
 const DIFFICULTY_INITIAL_DAMPING = 8;
 const DIFFICULTY_DECAY_EXPONENT = 0.6;
 
@@ -55,24 +52,27 @@ export function applyGeneratedMetadata(
 	};
 }
 
+function roundDifficulty(value: number) {
+	return Math.round(value * 1e6) / 1e6;
+}
 export function calculateAdjustedDifficulty(
 	currentDifficultyLevel: number,
 	userLevel: number,
-	isCorrect: boolean,
+	isCorrect: boolean | number,
 	previousSampleCount: number
 ): number {
-	const logit =
-		(userLevel - currentDifficultyLevel) / DIFFICULTY_PROBABILITY_SCALE + DIFFICULTY_BASELINE_LOGIT;
-	const expectedCorrectRate = 1 / (1 + Math.exp(-logit));
-	const actualResult = isCorrect ? 1 : 0;
-	const learningRate =
+	const expectedCorrectRate = getExpectedMastery(userLevel, currentDifficultyLevel);
+	const actualResult = Number(isCorrect);
+	const learningRate = Math.max(
+		MIN_DIFFICULTY_LEARNING_RATE,
 		DIFFICULTY_LEARNING_RATE /
-		Math.pow(
-			Math.max(0, previousSampleCount) + DIFFICULTY_INITIAL_DAMPING,
-			DIFFICULTY_DECAY_EXPONENT
-		);
+			Math.pow(
+				Math.max(0, previousSampleCount) + DIFFICULTY_INITIAL_DAMPING,
+				DIFFICULTY_DECAY_EXPONENT
+			)
+	);
 
-	return roundTo2(
+	return roundDifficulty(
 		clampNumber(
 			currentDifficultyLevel + learningRate * (expectedCorrectRate - actualResult),
 			MIN_LEVEL,

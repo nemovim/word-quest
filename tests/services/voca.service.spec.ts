@@ -63,9 +63,16 @@ describe('voca.service', () => {
 	});
 
 	it('adjusts difficulty from first-result surprise and dampens later samples', () => {
-		expect(calculateAdjustedDifficulty(3, 3, true, 0)).toBe(2.93);
-		expect(calculateAdjustedDifficulty(3, 3, false, 0)).toBe(3.28);
-		expect(calculateAdjustedDifficulty(3, 3, false, 100)).toBe(3.06);
+		expect(calculateAdjustedDifficulty(3, 3, true, 0)).toBeCloseTo(2.974, 3);
+		expect(calculateAdjustedDifficulty(3, 3, false, 0)).toBeCloseTo(3.103, 3);
+		expect(calculateAdjustedDifficulty(3, 3, false, 100)).toBeCloseTo(3.022, 3);
+	});
+
+	it('keeps frequent words responsive in both directions', () => {
+		for (const count of [1_000, 1_000_000]) {
+			expect(calculateAdjustedDifficulty(3, 3, true, count)).toBe(2.996);
+			expect(calculateAdjustedDifficulty(3, 3, false, count)).toBe(3.016);
+		}
 	});
 
 	it('keeps adjusted difficulty inside the supported level range', () => {

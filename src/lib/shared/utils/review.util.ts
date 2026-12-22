@@ -106,3 +106,8 @@ export function applyPassToReview(currentReview: Review, quizExampleId: string, 
 		exampleScoreById: nextExampleScoreById
 	};
 }
+
+// Retries count toward learning, but give weaker evidence of unaided recall.
+export function answerScore(result: 'correct' | 'pass', misses: number) {
+	return result === 'pass' ? 0 : misses === 0 ? 1 : misses === 1 ? 0.25 : 0.1;
+}

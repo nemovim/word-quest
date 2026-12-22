@@ -57,7 +57,7 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
      The 5th wrong answer is submitted as an automatic pass.
   3. There is no client-side requeue. Passed or wrong cards come back through
      the server review schedule (shortest interval: 1 minute).
-  4. When the batch runs out, fetch the next batch while the dungeon run is alive.
+  4. When the batch runs out, fetch the next batch during combat or rest practice.
 - Server actions:
   - `POST /api/quiz/batch`
     - Starts a dungeon run, refreshes player state, or returns the next quiz batch.
@@ -80,34 +80,30 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
 ## Level System
 
 - `currentLevel` is a single stored value for the user. New users start at `2`.
-- It is recomputed after each persisted `correct` or `pass`.
-- Source of truth:
-  - The 500 most recently answered distinct `vocaId`s (reviews with at least one answer).
-  - Each sample uses the voca `difficultyLevel` and a mastery value from its
-    `reviewStage`: `0, 20, 50, 70, 80, 85, 88, 90%`.
-- Calculation:
-  - Find the level where the expected mastery curve best fits the samples.
-    At `level == difficultyLevel` the expected mastery is 80%.
-  - A weak prior pulls the result toward the starting level `2`.
-  - The result is clamped to `0..10` and rounded to two decimals.
-  - Fallback to `2` when there are no samples yet.
+- Each final correct answer or pass updates the current rating in constant time.
+  New accounts start with zero rating evidence. Existing accounts keep their level
+  and start with 40 effective observations. The gain decreases toward 0.16.
+- A new word at the user's level has 80% expected success. The user's rating
+  moves by the prediction error times the gain, clamped to 0..10. Each prior
+  exposure reduces the weight to 1/(1 + exposures). Review stage raises expected recall.
+- The first outcome per user, word and direction adjusts word difficulty in
+  the opposite direction. The word's sample counter controls its learning rate.
 - `levelHistory`
   - Seed when empty.
   - Append a new entry when at least 6 hours have passed since the last one.
 
 ## New Card Selection
 
-- Due reviews always come first: up to 9, oldest `dueAt` first, random within the same due time.
-- If any review is due, the batch contains only those reviews; it is not topped up with new cards.
-- New cards are served only when nothing is due.
+- Prioritize seven due reviews in a batch of nine, or eight for a full backlog.
+  Fill with queued words and new candidates, then any remaining due reviews.
 - New-card candidates must:
   - Have both `difficultyLevel` and `utilityScore`, with `utilityScore >= 2`.
   - Not be score-deferred, report-pending, excluded by a report, or excluded by a rule
     (`quizExclusionRule`; see `README.md`).
   - Have at least one example.
-- Difficulty window: `trunc(currentLevel) ± 1`, clamped to `1..10`.
-- The batch is split as evenly as possible into easy (`base - 1`), current (`base`)
-  and harder (`base + 1`) bands. Inside each band:
+- Difficulty window: `round(currentLevel) ± 1`, clamped to `1..10`.
+- The mature mix targets 20%, 60%, 20% into easy (`base - 1`), current (`base`)
+  and harder bands (initially `base + 3`, narrowing to `base + 1`). Inside each band:
   1. `utilityScore` descending
   2. Absolute distance from `currentLevel` ascending
   3. Random
@@ -129,8 +125,7 @@ The dungeon/RPG layer on top of the quiz is described in `README.md`; this docum
 - Batch re-scoring of registered vocas uses the decision model
   (`npm run vocas:score`); see `README.md`.
 - Quiz outcomes adjust `voca.difficultyLevel`:
-  - Only on a learner's first persisted result for that voca, in the
-    Korean → target direction.
+  - Only on a learner's first persisted result per word and direction.
   - The update compares the expected correct rate (from the learner's level)
     with the actual result. The step shrinks as more learners answer the voca.
 - `utilityScore` is not changed by quiz outcomes.

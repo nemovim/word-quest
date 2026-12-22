@@ -40,3 +40,7 @@ export function toPojo<T>(data: unknown): T {
 	}
 	return result as T;
 }
+
+export function formatCountdown(seconds: number): string {
+	return `${Math.floor(seconds / 60)}분 ${seconds % 60}초`;
+}

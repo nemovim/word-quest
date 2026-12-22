@@ -611,7 +611,8 @@ describe('voca.usecase', () => {
 				correctCount: 0,
 				wrongCount: 0,
 				exampleScoreById: {}
-			})
+			}),
+			undefined
 		);
 		expect(assertCanStartNewVocaMock).toHaveBeenCalledWith(
 			'user-1',
@@ -676,10 +677,13 @@ describe('voca.usecase', () => {
 			})
 		);
 
-		expect(saveReviewMock).toHaveBeenCalledWith({
-			...currentReview,
-			dueAt: expect.any(String)
-		});
+		expect(saveReviewMock).toHaveBeenCalledWith(
+			{
+				...currentReview,
+				dueAt: expect.any(String)
+			},
+			undefined
+		);
 		expect(saveReviewMock.mock.calls[0][0]).toMatchObject({
 			correctCount: 3,
 			wrongCount: 2,

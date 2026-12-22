@@ -916,7 +916,8 @@ export async function handleSaveAction(
 
 export async function handleMemorizeAction(
 	userId: string,
-	formData: FormData
+	formData: FormData,
+	learningResetId?: string | null
 ): Promise<AddVocaActionResult> {
 	const fields = parseAddVocaFormData(formData);
 	const options =
@@ -978,23 +979,29 @@ export async function handleMemorizeAction(
 				throw error;
 			}
 
-			await createReview({
-				userId,
-				vocaId: currentVoca._id,
-				promptLang: KOREAN_LANGUAGE_CODE,
-				answerLang: currentVoca.targetLang,
-				reviewStage: 0,
-				dueAt: now.toISOString(),
-				lastReviewedAt: now.toISOString(),
-				correctCount: 0,
-				wrongCount: 0,
-				exampleScoreById: {}
-			});
+			await createReview(
+				{
+					userId,
+					vocaId: currentVoca._id,
+					promptLang: KOREAN_LANGUAGE_CODE,
+					answerLang: currentVoca.targetLang,
+					reviewStage: 0,
+					dueAt: now.toISOString(),
+					lastReviewedAt: now.toISOString(),
+					correctCount: 0,
+					wrongCount: 0,
+					exampleScoreById: {}
+				},
+				learningResetId
+			);
 		} else {
-			await saveReview({
-				...currentReview,
-				dueAt: now.toISOString()
-			});
+			await saveReview(
+				{
+					...currentReview,
+					dueAt: now.toISOString()
+				},
+				learningResetId
+			);
 		}
 
 		return {

@@ -17,7 +17,6 @@ vi.mock('$lib/models/voca.model', () => ({
 
 import {
 	buildTargetTextSearch,
-	clearPermanentlyExcludedVocaIdsCache,
 	findPermanentlyExcludedVocaIds,
 	findVocasBySourceText,
 	normalizeSourceText,
@@ -28,7 +27,6 @@ import { LANGUAGE_CODES } from '$lib/shared/types/general.type';
 describe('voca.repository', () => {
 	beforeEach(() => {
 		vi.clearAllMocks();
-		clearPermanentlyExcludedVocaIdsCache();
 		sortMock.mockReturnValue({ limit: limitMock });
 		limitMock.mockReturnValue({ lean: leanMock });
 		findMock.mockReturnValue({ sort: sortMock });
@@ -37,8 +35,9 @@ describe('voca.repository', () => {
 
 	it('excludes low-utility and deferred scores from due reviews', async () => {
 		distinctMock.mockResolvedValueOnce(['excluded-id']);
-		expect(await findPermanentlyExcludedVocaIds()).toEqual(['excluded-id']);
+		expect(await findPermanentlyExcludedVocaIds(['excluded-id'])).toEqual(['excluded-id']);
 		expect(distinctMock).toHaveBeenCalledWith('_id', {
+			_id: { $in: ['excluded-id'] },
 			$or: [
 				{ quizExcludedByReportId: { $exists: true } },
 				{ quizExclusionRule: { $exists: true } },
@@ -60,17 +59,6 @@ describe('voca.repository', () => {
 		distinctMock.mockClear();
 		expect(await findPermanentlyExcludedVocaIds([])).toEqual([]);
 		expect(distinctMock).not.toHaveBeenCalled();
-	});
-
-	it('caches full permanently excluded voca ids within TTL and serves subset lookups from cache', async () => {
-		distinctMock.mockResolvedValueOnce(['excluded-id']);
-
-		expect(await findPermanentlyExcludedVocaIds()).toEqual(['excluded-id']);
-		expect(await findPermanentlyExcludedVocaIds()).toEqual(['excluded-id']);
-		expect(await findPermanentlyExcludedVocaIds(['excluded-id', 'allowed-id'])).toEqual([
-			'excluded-id'
-		]);
-		expect(distinctMock).toHaveBeenCalledTimes(1);
 	});
 
 	it('normalizes Korean source text with trimmed whitespace', () => {

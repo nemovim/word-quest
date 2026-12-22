@@ -16,7 +16,6 @@ import * as VocaRepository from '$lib/repositories/voca.repository';
 import * as AiJudgeService from '$lib/services/ai-judge.service';
 import * as AnswerMemoService from '$lib/services/answer-memo.service';
 import * as NewVocaLimitService from '$lib/services/new-voca-limit.service';
-import * as UserService from '$lib/services/user.service';
 import { AI_JUDGE_REASON_CODES } from '$lib/shared/types/general.type';
 import {
 	AI_JUDGE_REASON_LABELS,
@@ -41,6 +40,7 @@ const baseRequest = {
 };
 
 function mockBaseReads() {
+	vi.spyOn(QuizCardRepository, 'findNewQuizCandidates').mockResolvedValue([]);
 	vi.spyOn(QuizCardRepository, 'findQuizCardByVocaId').mockResolvedValue(makeQuizCard());
 	vi.spyOn(VocaRepository, 'getVocaById').mockResolvedValue(makeVoca());
 	vi.spyOn(VocaRepository, 'updateVocaDifficultyIfCurrent').mockResolvedValue(makeVoca());
@@ -49,22 +49,15 @@ function mockBaseReads() {
 	vi.spyOn(AnswerMemoService, 'findCachedJudge').mockResolvedValue(null);
 	vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(makeReview());
 	vi.spyOn(ReviewRepository, 'findReviewVocaIdsByUser').mockResolvedValue(['voca-1']);
-	vi.spyOn(ReviewRepository, 'countAnsweredReviewsByVoca').mockResolvedValue(1);
 	vi.spyOn(ReviewRepository, 'findReviewedVocaIdsByUserDirection').mockResolvedValue([]);
 	vi.spyOn(QuizReportRepository, 'findPendingReportedVocaIds').mockResolvedValue([]);
 	vi.spyOn(QuizReportRepository, 'hasPendingReportForVoca').mockResolvedValue(false);
-	vi.spyOn(ReviewRepository, 'findRecentDistinctAnsweredReviews').mockResolvedValue([
-		makeReview({ correctCount: 1 })
-	]);
 	vi.spyOn(ReviewRepository, 'upsertReview').mockImplementation(async (review) =>
 		makeReview(review)
 	);
 	vi.spyOn(NewVocaLimitService, 'getRemainingNewVocaCount').mockResolvedValue(40);
 	vi.spyOn(NewVocaLimitService, 'assertCanStartNewVoca').mockResolvedValue();
 	vi.spyOn(VocaRepository, 'findVocaByIds').mockResolvedValue([makeVoca()]);
-	vi.spyOn(VocaRepository, 'findVocaDifficultiesByIds').mockResolvedValue([makeVoca()]);
-	vi.spyOn(UserService, 'rebuildUserLevel').mockImplementation((user) => user);
-	vi.spyOn(UserService, 'saveUser').mockImplementation(async (user) => user);
 }
 
 describe('quiz.usecase', () => {
@@ -141,9 +134,12 @@ describe('quiz.usecase', () => {
 		);
 		expect(findCachedJudgeSpy).not.toHaveBeenCalled();
 		expect(judgeAnswerSpy).not.toHaveBeenCalled();
-		expect(UserService.saveUser).not.toHaveBeenCalled();
-		expect(ReviewRepository.countAnsweredReviewsByVoca).toHaveBeenCalledWith('voca-1', 'ko', 'en');
-		expect(VocaRepository.updateVocaDifficultyIfCurrent).toHaveBeenCalledWith('voca-1', 3, 2.93);
+		expect(VocaRepository.updateVocaDifficultyIfCurrent).toHaveBeenCalledWith(
+			'voca-1',
+			3,
+			expect.closeTo(2.974, 3),
+			undefined
+		);
 	});
 
 	it('returns feedback without recording an intermediate wrong answer', async () => {
@@ -183,7 +179,9 @@ describe('quiz.usecase', () => {
 
 		expect(result).toMatchObject({ status: 'pass', correctAnswer: 'apple' });
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
-			expect.objectContaining({ reviewStage: 0, wrongCount: 1 })
+			expect.objectContaining({ reviewStage: 0, wrongCount: 1 }),
+			null,
+			expect.any(Object)
 		);
 	});
 
@@ -214,7 +212,47 @@ describe('quiz.usecase', () => {
 		expect(result.encounters[0]?.reviewStage).toBe(0);
 		expect(result.encounters[0]?.isNew).toBe(true);
 		expect(ReviewRepository.upsertReview).not.toHaveBeenCalled();
-		expect(UserService.saveUser).not.toHaveBeenCalled();
+	});
+
+	it('narrows the challenge band as evidence accumulates', async () => {
+		vi.spyOn(ReviewRepository, 'findDueReviewGroupsByUser').mockResolvedValue({
+			reviewed: [],
+			new: []
+		});
+		const find = vi.spyOn(QuizCardRepository, 'findNewQuizCandidates').mockResolvedValue([]);
+		for (const ratingCount of [0, 9, 30]) await loadQuizPage(makeUser({ ratingCount }));
+		expect(find.mock.calls.map(([input]) => input.challengeOffset)).toEqual([3, 2, 1]);
+	});
+	it('keeps new-word difficulty near the tested level after a small decimal drop', async () => {
+		vi.spyOn(ReviewRepository, 'findDueReviewGroupsByUser').mockResolvedValue({
+			reviewed: [],
+			new: []
+		});
+		const findCandidates = vi
+			.spyOn(QuizCardRepository, 'findNewQuizCandidates')
+			.mockResolvedValue([]);
+
+		await loadQuizPage(makeUser({ currentLevel: 5.85, startingLevel: 6 }));
+
+		expect(findCandidates).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ currentLevel: 6 })
+		);
+	});
+
+	it('uses the saved learning goal when looking up new vocas', async () => {
+		vi.spyOn(ReviewRepository, 'findDueReviewGroupsByUser').mockResolvedValue({
+			reviewed: [],
+			new: []
+		});
+		const findCandidates = vi
+			.spyOn(QuizCardRepository, 'findNewQuizCandidates')
+			.mockResolvedValue([]);
+
+		await loadQuizPage(makeUser({ learningGoal: 'speaking' }));
+
+		expect(findCandidates).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ learningTag: 'speaking' })
+		);
 	});
 
 	it('rotates previously seen examples between review sessions without including the Korean answer reading', async () => {
@@ -245,7 +283,7 @@ describe('quiz.usecase', () => {
 		expect(result.encounters[0]).not.toHaveProperty('pronunciationText');
 	});
 
-	it('uses only due reviews when fewer than nine are available', async () => {
+	it('orders due reviews before queued and selected words', async () => {
 		const reviewed = ['review-2', 'review-1'].map((vocaId) =>
 			makeReview({ _id: `review-${vocaId}`, vocaId, correctCount: 1 })
 		);
@@ -278,17 +316,19 @@ describe('quiz.usecase', () => {
 			}
 		]);
 
-		const result = await loadQuizPage(baseRequest.user);
+		const result = await loadQuizPage(makeUser({ learningGoal: 'academic' }));
 
 		expect(result.encounters.map((encounter) => encounter.vocaId)).toEqual([
 			'review-2',
-			'review-1'
+			'review-1',
+			'queued-new',
+			'selected-new'
 		]);
-		expect(result.encounters.every((encounter) => !encounter.isNew)).toBe(true);
-		expect(findCandidates).not.toHaveBeenCalled();
+		expect(result.encounters.filter((e) => e.isNew)).toHaveLength(2);
+		expect(findCandidates).toHaveBeenCalledOnce();
 	});
 
-	it('does not include new words when nine due reviews fill the session', async () => {
+	it('uses the ninth review when no new card is available', async () => {
 		const reviewed = Array.from({ length: 9 }, (_, index) => {
 			const vocaId = `review-${index + 1}`;
 			return makeReview({ _id: `review-record-${index + 1}`, vocaId, correctCount: 1 });
@@ -314,11 +354,11 @@ describe('quiz.usecase', () => {
 
 		expect(result.encounters).toHaveLength(9);
 		expect(result.encounters.every((encounter) => !encounter.isNew)).toBe(true);
-		expect(findCandidatesSpy).not.toHaveBeenCalled();
-		expect(ReviewRepository.findReviewedVocaIdsByUserDirection).not.toHaveBeenCalled();
+		expect(findCandidatesSpy).toHaveBeenCalledOnce();
+		expect(ReviewRepository.findReviewedVocaIdsByUserDirection).toHaveBeenCalledOnce();
 	});
 
-	it('does not fill missing due review slots with new words', async () => {
+	it('fills missing review slots with new words', async () => {
 		const reviewed = Array.from({ length: 10 }, (_, index) =>
 			makeReview({ vocaId: `due-${index}`, correctCount: 1 })
 		);
@@ -351,9 +391,10 @@ describe('quiz.usecase', () => {
 			'due-5',
 			'due-6',
 			'due-7',
+			'new-word',
 			'due-8'
 		]);
-		expect(candidates).not.toHaveBeenCalled();
+		expect(candidates).toHaveBeenCalledOnce();
 	});
 
 	it('does not save a quiz result for a word with a pending report from any user', async () => {
@@ -518,7 +559,9 @@ describe('quiz.usecase', () => {
 				reviewStage: 4,
 				correctCount: 1,
 				wrongCount: 0
-			})
+			}),
+			null,
+			expect.any(Object)
 		);
 		expect(NewVocaLimitService.assertCanStartNewVoca).not.toHaveBeenCalled();
 	});
@@ -557,21 +600,39 @@ describe('quiz.usecase', () => {
 		const currentReview = makeReview({ reviewStage: 5, correctCount: 2, wrongCount: 1 });
 		vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(currentReview);
 		const result = await checkQuizAnswer({ ...baseRequest, answerText: 'apple', isRetry: true });
-		expect(result).toMatchObject({ status: 'correct', reviewStage: 6 });
+		expect(result).toMatchObject({ status: 'correct', reviewStage: 2 });
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
-			expect.objectContaining({ reviewStage: 6, correctCount: 3, wrongCount: 1 })
+			expect.objectContaining({ reviewStage: 2, correctCount: 3, wrongCount: 1 }),
+			null,
+			expect.any(Object)
 		);
 	});
 
 	it('advances a new word when corrected on retry', async () => {
 		vi.spyOn(ReviewRepository, 'findReviewByUserAndVoca').mockResolvedValue(null);
 		const result = await checkQuizAnswer({ ...baseRequest, answerText: 'apple', isRetry: true });
-		expect(result).toMatchObject({ status: 'correct', reviewStage: 4 });
+		expect(result).toMatchObject({ status: 'correct', reviewStage: 2 });
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
-			expect.objectContaining({ reviewStage: 4, correctCount: 1, wrongCount: 0 })
+			expect.objectContaining({ reviewStage: 2, correctCount: 1, wrongCount: 0 }),
+			null,
+			expect.any(Object)
 		);
 	});
 
+	it('revisits a multi-retry answer in ten minutes', async () => {
+		const result = await checkQuizAnswer({
+			...baseRequest,
+			answerText: 'apple',
+			wrongAttempts: 2,
+			turnId: 'a'
+		});
+		expect(result).toMatchObject({ status: 'correct', reviewStage: 1, nextReviewLabel: '10분' });
+		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
+			expect.anything(),
+			null,
+			expect.objectContaining({ turnId: 'a' })
+		);
+	});
 	it('records a manual pass after a wrong attempt', async () => {
 		const result = await passQuizAnswer({ ...baseRequest, isRetry: true });
 		expect(result).toMatchObject({
@@ -584,7 +645,9 @@ describe('quiz.usecase', () => {
 				reviewStage: 0,
 				wrongCount: 1,
 				lastQuizExampleId: baseRequest.quizExampleId
-			})
+			}),
+			null,
+			expect.any(Object)
 		);
 	});
 
@@ -711,8 +774,12 @@ describe('quiz.usecase', () => {
 		expect(result.status).toBe('pass');
 		expect(ReviewUtil.applyPassToReview).toHaveBeenCalledOnce();
 		expect(ReviewRepository.upsertReview).toHaveBeenCalledOnce();
-		expect(UserService.saveUser).not.toHaveBeenCalled();
-		expect(VocaRepository.updateVocaDifficultyIfCurrent).toHaveBeenCalledWith('voca-1', 3, 3.28);
+		expect(VocaRepository.updateVocaDifficultyIfCurrent).toHaveBeenCalledWith(
+			'voca-1',
+			3,
+			expect.closeTo(3.103, 3),
+			undefined
+		);
 	});
 
 	it('does not adjust difficulty again after the first review result', async () => {
@@ -723,30 +790,21 @@ describe('quiz.usecase', () => {
 
 		await checkQuizAnswer({ ...baseRequest, answerText: 'apple' });
 
-		expect(ReviewRepository.countAnsweredReviewsByVoca).not.toHaveBeenCalled();
 		expect(VocaRepository.updateVocaDifficultyIfCurrent).not.toHaveBeenCalled();
 	});
 
-	it('recalculates and saves vocabulary level after a solved quiz', async () => {
-		const currentUser = makeUser({ currentLevel: 1 });
-		const nextUser = makeUser({ currentLevel: 3.42 });
-		const answeredReview = makeReview({ reviewStage: 4, correctCount: 1, wrongCount: 0 });
-		vi.spyOn(ReviewRepository, 'findRecentDistinctAnsweredReviews').mockResolvedValue([
-			answeredReview
-		]);
-		vi.spyOn(UserService, 'rebuildUserLevel').mockReturnValue(nextUser);
-
-		await checkQuizAnswer({ ...baseRequest, user: currentUser, answerText: 'apple' });
-
-		expect(ReviewRepository.findRecentDistinctAnsweredReviews).toHaveBeenCalledWith(
-			'user-1',
-			500,
-			[]
+	it('updates both ratings after an answer', async () => {
+		const onUserUpdated = vi.fn();
+		await checkQuizAnswer({ ...baseRequest, onUserUpdated, answerText: 'apple' });
+		expect(onUserUpdated.mock.calls[0][0].currentLevel).toBeGreaterThan(
+			baseRequest.user.currentLevel
 		);
-		expect(VocaRepository.findVocaDifficultiesByIds).toHaveBeenCalledWith(['voca-1']);
-		expect(UserService.saveUser).toHaveBeenCalledWith(nextUser);
+		expect(ReviewRepository.upsertReview).toHaveBeenCalledWith(
+			expect.anything(),
+			null,
+			expect.objectContaining({ after: onUserUpdated.mock.calls[0][0] })
+		);
 	});
-
 	describe('synonym answers', () => {
 		function mockSynonyms(targets: string[], synonymTexts?: string[]) {
 			vi.mocked(VocaRepository.findOtherTargetTextsBySourceText).mockResolvedValue(targets);

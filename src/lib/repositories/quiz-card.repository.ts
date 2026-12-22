@@ -1,3 +1,4 @@
+import type { LearningTag } from '$lib/shared/types/learning-goal.type';
 import type { QuizCardEntity, QuizCardCreate } from '$lib/shared/types/quiz-card.type';
 import type { VocaEntity } from '$lib/shared/types/voca.type';
 
@@ -8,6 +9,7 @@ import {
 	MIN_RECOMMENDED_UTILITY_SCORE,
 	MIN_LEVEL
 } from '$lib/shared/types/general.type';
+import { getParentLearningTag } from '$lib/shared/types/learning-goal.type';
 import { clampNumber, toPojo } from '$lib/shared/utils/general.util';
 
 export type QuizCandidate = {
@@ -17,7 +19,19 @@ export type QuizCandidate = {
 
 type PreselectedVoca = Pick<VocaEntity, '_id' | 'originKey' | 'difficultyLevel' | 'utilityScore'>;
 
+type NewQuizCandidateQuery = {
+	currentLevel: number;
+	excludedVocaIds: string[];
+	limit: number;
+	targetLang?: VocaEntity['targetLang'];
+	challengeOffset?: number;
+	difficultyBands?: number[];
+	learningTag?: LearningTag;
+};
+
 const PRESELECTED_VOCAS_PER_LEVEL = 100;
+/** Tried in order: most levels fill up early, without sorting every word of the level. */
+const PRESELECTION_UTILITY_SCORES = [3.5, 3, MIN_RECOMMENDED_UTILITY_SCORE];
 
 export function calculateQuizDifficultyWindow(currentLevel: number): {
 	lower: number;
@@ -37,16 +51,16 @@ export function calculateQuizDifficultyWindow(currentLevel: number): {
 
 export function calculateQuizDifficultyQuotas(
 	currentLevel: number,
-	limit: number
+	limit: number,
+	challengeOffset = 1
 ): Array<{ difficultyLevel: number; count: number }> {
 	if (limit <= 0) return [];
 
 	const baseDifficulty = Math.trunc(clampNumber(currentLevel, MIN_LEVEL, MAX_LEVEL));
-	const eachCount = Math.floor(limit / 3);
-	const remainder = limit % 3;
-	const easyCount = eachCount;
-	const currentCount = eachCount + (remainder >= 1 ? 1 : 0);
-	const harderCount = eachCount + (remainder >= 2 ? 1 : 0);
+	const side = Math.round(limit / (challengeOffset > 1 ? 3 : 5));
+	const easyCount = limit === 2 ? 0 : side;
+	const harderCount = limit === 2 ? 1 : side;
+	const currentCount = limit - easyCount - harderCount;
 	const countsByDifficulty = new Map<number, number>();
 	const addCount = (difficultyLevel: number, count: number) => {
 		const normalizedDifficulty = Math.trunc(clampNumber(difficultyLevel, MIN_LEVEL, MAX_LEVEL));
@@ -58,7 +72,7 @@ export function calculateQuizDifficultyQuotas(
 
 	addCount(baseDifficulty - 1, easyCount);
 	addCount(baseDifficulty, currentCount);
-	addCount(baseDifficulty + 1, harderCount);
+	addCount(baseDifficulty + challengeOffset, harderCount);
 
 	return [...countsByDifficulty.entries()].map(([difficultyLevel, count]) => ({
 		difficultyLevel,
@@ -90,76 +104,51 @@ export async function countVocasWithExamples(): Promise<number> {
 	return QuizCardModel.countDocuments({ 'examples.0': { $exists: true } });
 }
 
-async function findPreselectedVocas(input: {
-	currentLevel: number;
-	excludedVocaIds: string[];
-	targetLang?: VocaEntity['targetLang'];
-}): Promise<PreselectedVoca[]> {
+async function findPreselectedVocas(input: NewQuizCandidateQuery): Promise<PreselectedVoca[]> {
 	const difficultyWindow = calculateQuizDifficultyWindow(input.currentLevel);
-	const difficultyLevels = Array.from(
-		{ length: MAX_LEVEL - MIN_LEVEL + 1 },
-		(_, index) => MIN_LEVEL + index
-	).filter(
-		(difficultyLevel) =>
-			difficultyLevel >= difficultyWindow.lower && difficultyLevel <= difficultyWindow.upper
-	);
+	const difficultyLevels =
+		input.difficultyBands ??
+		(input.challengeOffset != null
+			? calculateQuizDifficultyQuotas(input.currentLevel, input.limit, input.challengeOffset).map(
+					(q) => q.difficultyLevel
+				)
+			: Array.from({ length: MAX_LEVEL - MIN_LEVEL + 1 }, (_, index) => MIN_LEVEL + index).filter(
+					(difficultyLevel) =>
+						difficultyLevel >= difficultyWindow.lower && difficultyLevel <= difficultyWindow.upper
+				));
 	const documentsByLevel = await Promise.all(
 		difficultyLevels.map(async (difficultyLevel) => {
 			const filter = {
 				...(input.targetLang == null ? {} : { targetLang: input.targetLang }),
-				utilityScore: { $gte: MIN_RECOMMENDED_UTILITY_SCORE },
+				...(input.learningTag == null
+					? { goalOnly: { $ne: true } }
+					: { learningTags: input.learningTag }),
+				difficultyLevel: { $gte: difficultyLevel - 0.5, $lt: difficultyLevel + 0.5 },
 				hasExamples: { $ne: false },
 				scoreEvaluationDeferred: { $ne: true },
 				quizExcludedByReportId: { $exists: false },
 				quizExclusionRule: { $exists: false },
 				...(input.excludedVocaIds.length === 0 ? {} : { _id: { $nin: input.excludedVocaIds } })
 			};
-			// Keep the indexed equality sort for the bulk of the words.
-			const difficultyFilters = [
-				{ difficultyLevel },
-				{
-					$or: [
-						{ difficultyLevel: { $gte: difficultyLevel - 0.5, $lt: difficultyLevel } },
-						{ difficultyLevel: { $gt: difficultyLevel, $lt: difficultyLevel + 0.5 } }
-					]
-				}
-			];
-			const [whole, fractional] = await Promise.all(
-				difficultyFilters.map((difficultyFilter) =>
-					VocaModel.find({ ...filter, ...difficultyFilter })
-						.sort({ utilityScore: -1, originKey: 1 })
-						.limit(PRESELECTED_VOCAS_PER_LEVEL)
-						.select({ originKey: 1, difficultyLevel: 1, utilityScore: 1 })
-						.lean()
-				)
-			);
-
-			if (fractional.length === 0) return whole.map(toPojo<PreselectedVoca>);
-			return [...whole, ...fractional]
-				.map(toPojo<PreselectedVoca>)
-				.sort(
-					(left, right) =>
-						(right.utilityScore ?? 0) - (left.utilityScore ?? 0) ||
-						Buffer.compare(Buffer.from(left.originKey), Buffer.from(right.originKey))
-				)
-				.slice(0, PRESELECTED_VOCAS_PER_LEVEL);
+			let documents: unknown[] = [];
+			for (const minUtilityScore of PRESELECTION_UTILITY_SCORES) {
+				documents = await VocaModel.find({ ...filter, utilityScore: { $gte: minUtilityScore } })
+					.sort({ utilityScore: -1, originKey: 1 })
+					.limit(PRESELECTED_VOCAS_PER_LEVEL)
+					.select({ originKey: 1, difficultyLevel: 1, utilityScore: 1 })
+					.lean();
+				if (documents.length >= PRESELECTED_VOCAS_PER_LEVEL) break;
+			}
+			return documents.map(toPojo<PreselectedVoca>);
 		})
 	);
 
 	return documentsByLevel.flat();
 }
 
-export async function findNewQuizCandidates(input: {
-	currentLevel: number;
-	excludedVocaIds: string[];
-	limit: number;
-	targetLang?: VocaEntity['targetLang'];
-}): Promise<QuizCandidate[]> {
-	if (input.limit <= 0) {
-		return [];
-	}
-
+async function selectNewQuizCandidates(input: NewQuizCandidateQuery): Promise<QuizCandidate[]> {
 	const vocas = await findPreselectedVocas(input);
+	if (vocas.length === 0) return [];
 	const quizCardRefs = await QuizCardModel.find({
 		vocaId: { $in: vocas.map((voca) => voca._id) },
 		'examples.0': { $exists: true }
@@ -191,9 +180,12 @@ export async function findNewQuizCandidates(input: {
 		group.push(candidate);
 		candidatesByDifficulty.set(difficultyBand, group);
 	}
-	const selected = calculateQuizDifficultyQuotas(input.currentLevel, input.limit).flatMap(
-		({ difficultyLevel, count }) =>
-			(candidatesByDifficulty.get(difficultyLevel) ?? []).sort(byUtilityAndDistance).slice(0, count)
+	const selected = calculateQuizDifficultyQuotas(
+		input.currentLevel,
+		input.limit,
+		input.challengeOffset
+	).flatMap(({ difficultyLevel, count }) =>
+		(candidatesByDifficulty.get(difficultyLevel) ?? []).sort(byUtilityAndDistance).slice(0, count)
 	);
 	const quotaSelectedVocaIds = new Set(selected.map((voca) => voca._id));
 	const additional = fallback
@@ -226,6 +218,30 @@ export async function findNewQuizCandidates(input: {
 		const quizCard = quizCardByVocaId.get(selectedVoca._id);
 		return voca == null || quizCard == null ? [] : [{ voca, quizCard }];
 	});
+}
+
+export async function findNewQuizCandidates(
+	input: NewQuizCandidateQuery
+): Promise<QuizCandidate[]> {
+	if (input.limit <= 0) return [];
+	if (input.learningTag == null) return selectNewQuizCandidates(input);
+
+	const parentTag = getParentLearningTag(input.learningTag);
+	const tags = parentTag == null ? [input.learningTag] : [input.learningTag, parentTag];
+	const candidates: QuizCandidate[] = [];
+	let excludedVocaIds = input.excludedVocaIds;
+	for (const learningTag of [...tags, undefined]) {
+		const matches = await selectNewQuizCandidates({
+			...input,
+			learningTag,
+			excludedVocaIds,
+			limit: input.limit - candidates.length
+		});
+		candidates.push(...matches);
+		if (candidates.length >= input.limit) break;
+		excludedVocaIds = [...excludedVocaIds, ...matches.map(({ voca }) => voca._id)];
+	}
+	return candidates;
 }
 
 export async function createQuizCard(quizCardData: QuizCardCreate): Promise<QuizCardEntity> {

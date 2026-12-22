@@ -44,6 +44,7 @@ export type VocaCreate = {
 	targetText: string;
 	normalizedTargetText: string;
 	targetDefinition: string;
+	difficultyCount?: number;
 	difficultyLevel: number | null;
 	utilityScore: number | null;
 	scoreReviewCount?: number;

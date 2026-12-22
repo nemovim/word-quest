@@ -1,15 +1,22 @@
+import { error } from '@sveltejs/kit';
+import mongoose from 'mongoose';
+
 import type { LanguageCode } from '$lib/shared/types/general.type';
-import type { LevelReview, ReviewEntity, ReviewCreate } from '$lib/shared/types/review.type';
+import type { ReviewEntity, ReviewCreate } from '$lib/shared/types/review.type';
+import type { User } from '$lib/shared/types/user.type';
 
 import ReviewModel from '$lib/models/review.model';
+import UserModel from '$lib/models/user.model';
 import { toPojo } from '$lib/shared/utils/general.util';
 
 export async function countStudiedVocasByUser(
-	excludedVocaIds: string[] = []
+	excludedVocaIds: string[] = [],
+	userIds?: string[]
 ): Promise<{ userId: string; count: number }[]> {
 	return ReviewModel.aggregate([
 		{
 			$match: {
+				...(userIds ? { userId: { $in: userIds } } : {}),
 				$or: [{ correctCount: { $gt: 0 } }, { wrongCount: { $gt: 0 } }],
 				...(excludedVocaIds.length ? { vocaId: { $nin: excludedVocaIds } } : {})
 			}
@@ -27,6 +34,10 @@ export async function findReviewsByUserId(userId: string): Promise<ReviewEntity[
 
 export async function findReviewVocaIdsByUser(userId: string): Promise<string[]> {
 	return ReviewModel.distinct('vocaId', { userId });
+}
+
+export async function findReviewedVocaIds(): Promise<string[]> {
+	return ReviewModel.distinct('vocaId');
 }
 
 export async function findDueReviewGroupsByUser(
@@ -68,39 +79,6 @@ export async function findDueReviewGroupsByUser(
 	};
 }
 
-export async function findRecentDistinctAnsweredReviews(
-	userId: string,
-	limit: number,
-	excludedVocaIds: string[] = []
-): Promise<LevelReview[]> {
-	const documents = await ReviewModel.aggregate([
-		{
-			$match: {
-				userId,
-				...(excludedVocaIds.length ? { vocaId: { $nin: excludedVocaIds } } : {}),
-				$or: [{ correctCount: { $gt: 0 } }, { wrongCount: { $gt: 0 } }]
-			}
-		},
-		{ $sort: { lastReviewedAt: -1 } },
-		{ $group: { _id: '$vocaId', review: { $first: '$$ROOT' } } },
-		{ $sort: { 'review.lastReviewedAt': -1 } },
-		{ $limit: limit },
-		{ $replaceRoot: { newRoot: '$review' } },
-		{
-			$project: {
-				_id: 0,
-				vocaId: 1,
-				reviewStage: 1,
-				correctCount: 1,
-				wrongCount: 1,
-				lastReviewedAt: 1
-			}
-		}
-	]);
-
-	return documents.map(toPojo<LevelReview>);
-}
-
 export async function findReviewedVocaIdsByUserDirection(
 	userId: string,
 	directionField: 'promptLang' | 'answerLang',
@@ -130,7 +108,6 @@ export async function getReviewSummary(
 ): Promise<{
 	totalReviewCount: number;
 	todayStudiedCount: number;
-	dueCount: number;
 	queuedNewCount: number;
 	learningCount: number;
 	memorizedCount: number;
@@ -169,9 +146,6 @@ export async function getReviewSummary(
 						]
 					}
 				},
-				dueReview: {
-					$max: { $cond: [{ $and: [isAnswered, { $lte: ['$dueAt', now] }] }, 1, 0] }
-				},
 				queuedNew: {
 					$max: {
 						$cond: [{ $and: [isUnanswered, { $lte: ['$dueAt', now] }] }, 1, 0]
@@ -185,7 +159,6 @@ export async function getReviewSummary(
 				_id: null,
 				totalReviewCount: { $sum: '$answered' },
 				todayStudiedCount: { $sum: '$todayStudied' },
-				dueCount: { $sum: '$dueReview' },
 				queuedNewCount: {
 					$sum: {
 						$cond: [{ $and: [{ $eq: ['$answered', 0] }, { $eq: ['$queuedNew', 1] }] }, 1, 0]
@@ -228,25 +201,11 @@ export async function getReviewSummary(
 		summary ?? {
 			totalReviewCount: 0,
 			todayStudiedCount: 0,
-			dueCount: 0,
 			queuedNewCount: 0,
 			learningCount: 0,
 			memorizedCount: 0
 		}
 	);
-}
-
-export async function countAnsweredReviewsByVoca(
-	vocaId: string,
-	promptLang: LanguageCode,
-	answerLang: LanguageCode
-): Promise<number> {
-	return ReviewModel.countDocuments({
-		vocaId,
-		promptLang,
-		answerLang,
-		$or: [{ correctCount: { $gt: 0 } }, { wrongCount: { $gt: 0 } }]
-	});
 }
 
 export async function findReviewByUserAndVoca(
@@ -303,41 +262,135 @@ export async function getReviewByUserAndVoca(
 	return currentReview;
 }
 
-export async function createReview(reviewData: ReviewCreate): Promise<ReviewEntity> {
-	const document = await ReviewModel.create(reviewData);
-	return toPojo(document.toObject());
+const standaloneClients = new WeakSet<mongoose.mongo.MongoClient>();
+
+export function isStandaloneTransactionError(cause: unknown): boolean {
+	return (
+		cause instanceof mongoose.mongo.MongoServerError &&
+		cause.code === 20 &&
+		cause.message.includes('Transaction numbers are only allowed on a replica set member or mongos')
+	);
 }
 
-export async function saveReview(currentReview: ReviewEntity): Promise<ReviewEntity> {
-	const { _id, createdAt: _createdAt, updatedAt: _updatedAt, ...reviewData } = currentReview;
-	const document = await ReviewModel.findOneAndUpdate(
-		{ _id },
-		{ $set: toPojo(reviewData) },
-		{ returnDocument: 'after' }
-	).lean();
+type RatingChange = { before: User; after: User; turnId?: string; first?: boolean };
 
-	if (document == null) {
-		throw new Error(`Review not found: ${_id}`);
+async function writeInLearningCycle<T>(
+	userId: string,
+	learningResetId: string | null | undefined,
+	write: (session?: mongoose.ClientSession) => Promise<T>,
+	rating?: RatingChange
+): Promise<T> {
+	if (learningResetId === undefined && !rating) return write();
+	const commit = async (session?: mongoose.ClientSession) => {
+		if (session || rating) {
+			const user = await UserModel.updateOne(
+				{
+					_id: userId,
+					learningResetId,
+					...(rating
+						? {
+								...(rating.turnId ? { recentStudyTurns: { $ne: rating.turnId } } : {}),
+								currentLevel: rating.before.currentLevel,
+								ratingCount: rating.before.ratingCount ?? null
+							}
+						: {})
+				},
+				rating
+					? {
+							...(rating.first ? { $unset: { rankCount: 1 } } : {}),
+							...(rating.turnId
+								? { $push: { recentStudyTurns: { $each: [rating.turnId], $slice: -32 } } }
+								: {}),
+							$set: {
+								currentLevel: rating.after.currentLevel,
+								ratingCount: rating.after.ratingCount,
+								...(rating.before.levelHistory === rating.after.levelHistory
+									? {}
+									: { levelHistory: rating.after.levelHistory })
+							}
+						}
+					: { $inc: { learningWriteCount: 1 } },
+				{ session, timestamps: false }
+			);
+			if (user.matchedCount === 0) error(409, '학습 기록이 변경됐어요. 문제를 다시 불러와 주세요.');
+		}
+		return write(session);
+	};
+	const client = mongoose.connection.getClient();
+	if (client != null && standaloneClients.has(client)) return commit();
+	try {
+		return await mongoose.connection.transaction(commit);
+	} catch (cause) {
+		if (!isStandaloneTransactionError(cause)) throw cause;
+		if (client != null) standaloneClients.add(client);
+		return commit();
 	}
-
-	return toPojo(document);
 }
 
-export async function upsertReview(reviewData: ReviewCreate): Promise<ReviewEntity> {
-	const document = await ReviewModel.findOneAndUpdate(
-		{
-			userId: reviewData.userId,
-			vocaId: reviewData.vocaId,
-			promptLang: reviewData.promptLang,
-			answerLang: reviewData.answerLang
+export async function createReview(
+	reviewData: ReviewCreate,
+	learningResetId?: string | null
+): Promise<ReviewEntity> {
+	return writeInLearningCycle(reviewData.userId, learningResetId, async (session) => {
+		const document =
+			session == null
+				? await ReviewModel.create(reviewData)
+				: (await ReviewModel.create([reviewData], { session }))[0];
+		return toPojo(document.toObject());
+	});
+}
+
+export async function saveReview(
+	currentReview: ReviewEntity,
+	learningResetId?: string | null
+): Promise<ReviewEntity> {
+	return writeInLearningCycle(currentReview.userId, learningResetId, async (session) => {
+		const { _id, createdAt: _createdAt, updatedAt: _updatedAt, ...reviewData } = currentReview;
+		const document = await ReviewModel.findOneAndUpdate(
+			{ _id },
+			{ $set: toPojo(reviewData) },
+			{ returnDocument: 'after', ...(session == null ? {} : { session }) }
+		).lean();
+
+		if (document == null) {
+			throw new Error(`Review not found: ${_id}`);
+		}
+
+		return toPojo(document);
+	});
+}
+
+export async function upsertReview(
+	reviewData: ReviewCreate,
+	learningResetId?: string | null,
+	rating?: RatingChange
+): Promise<ReviewEntity> {
+	return writeInLearningCycle(
+		reviewData.userId,
+		learningResetId,
+		async (session) => {
+			const document = await ReviewModel.findOneAndUpdate(
+				{
+					userId: reviewData.userId,
+					vocaId: reviewData.vocaId,
+					promptLang: reviewData.promptLang,
+					answerLang: reviewData.answerLang
+				},
+				{ $set: reviewData },
+				{
+					upsert: true,
+					returnDocument: 'after',
+					setDefaultsOnInsert: true,
+					...(session == null ? {} : { session })
+				}
+			).lean();
+
+			if (document == null) {
+				throw new Error('Failed to upsert review.');
+			}
+
+			return toPojo(document);
 		},
-		{ $set: reviewData },
-		{ upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
-	).lean();
-
-	if (document == null) {
-		throw new Error('Failed to upsert review.');
-	}
-
-	return toPojo(document);
+		rating
+	);
 }

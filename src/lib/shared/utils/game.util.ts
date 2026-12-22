@@ -24,7 +24,10 @@ export function vocabularyUpgradeLimit(currentLevel: number): number {
 	return Math.max(0, Math.floor(Number.isFinite(currentLevel) ? currentLevel * 10 : 0));
 }
 export function rebirthUpgradeTarget(rebirthCount: number): number {
-	return 10 + Math.max(0, Math.floor(Number.isFinite(rebirthCount) ? rebirthCount : 0));
+	return Math.min(
+		vocabularyUpgradeLimit(10),
+		10 + Math.max(0, Math.floor(Number.isFinite(rebirthCount) ? rebirthCount : 0))
+	);
 }
 export function availableUpgradeLimit(currentLevel: number, rebirthCount: number): number {
 	return Math.min(vocabularyUpgradeLimit(currentLevel), rebirthUpgradeTarget(rebirthCount));
@@ -120,4 +123,17 @@ export function pickMonster(roll: number): MonsterKind {
 
 export function baseUpgradeChance(_vocabularyLevel: number, rebirthCount = 0): number {
 	return Math.min(100, Math.max(0, Math.floor(rebirthCount)));
+}
+
+// Keep the starter weapon useful after rebirth, including at high vocabulary levels.
+export function battleAttack(weapon: number, level: number) {
+	const base = Math.max(10, Math.ceil(monsterStats(level).maxHp / 10));
+	return base + Math.round((weapon - 10) * Math.sqrt(base / 10));
+}
+export function damageCap(boss: boolean) {
+	return boss ? 10 : 8;
+}
+export function incomingDamage(difficulty: number, boss: boolean, defense: number) {
+	const raw = Math.round(wordCombatAmount(difficulty, boss ? 3 : 2) * 0.9);
+	return Math.max(1, Math.round(Math.min(raw, damageCap(boss)) * (1 - defense / 100)));
 }

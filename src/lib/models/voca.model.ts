@@ -28,6 +28,7 @@ const vocaSchema = new mongoose.Schema({
 	targetText: { type: String, required: true },
 	normalizedTargetText: { type: String, required: true },
 	targetDefinition: { type: String, required: true },
+	difficultyCount: { type: Number, min: 0 },
 	difficultyLevel: {
 		type: Number,
 		default: null,

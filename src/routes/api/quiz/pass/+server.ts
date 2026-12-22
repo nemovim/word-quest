@@ -11,20 +11,32 @@ import { passQuizAnswer } from '$lib/usecases/quiz.usecase';
 
 export const POST: RequestHandler = async ({ locals, request }) => {
 	try {
-		const { sessionId, actionId, ...payload } = await parsePassPayload(request);
+		const { sessionId, actionId, practice, ...payload } = await parsePassPayload(request);
 		const [exploration, word] = await Promise.all([
-			readExploration(locals.user, sessionId),
+			readExploration(locals.user, sessionId, practice),
 			getVocaById(payload.vocaId)
 		]);
-		const result = await passQuizAnswer({ ...payload, user: locals.user }, word);
-		const combat = await handlePass(
-			locals.user,
-			`${sessionId}:${actionId}`,
-			word.difficultyLevel ?? 1,
-			sessionId,
-			exploration
+		let latestUser = locals.user;
+		const result = await passQuizAnswer(
+			{
+				...payload,
+				user: locals.user,
+				onUserUpdated: (user) => {
+					latestUser = user;
+				}
+			},
+			word
 		);
-		return json({ ...result, combat });
+		const combat = practice
+			? null
+			: await handlePass(
+					locals.user,
+					`${sessionId}:${actionId}`,
+					word.difficultyLevel ?? 1,
+					sessionId,
+					exploration
+				);
+		return json({ level: latestUser.currentLevel, ...result, combat });
 	} catch (error) {
 		if (error instanceof NewVocaLimitError) {
 			return new Response(error.message, { status: 429 });

@@ -11,7 +11,6 @@ import { toPojo } from '$lib/shared/utils/general.util';
 
 const VOCA_SEARCH_RESULT_LIMIT = 100;
 const ENGLISH_SEARCH_CHARACTER_PATTERN = /[a-z0-9]/i;
-const EXCLUDED_VOCA_CACHE_TTL_MS = 60_000;
 const PERMANENTLY_EXCLUDED_VOCA_FILTER = {
 	$or: [
 		{ quizExcludedByReportId: { $exists: true } },
@@ -20,19 +19,6 @@ const PERMANENTLY_EXCLUDED_VOCA_FILTER = {
 		{ scoreEvaluationDeferred: true }
 	]
 };
-
-let excludedVocaCache: { ids: string[]; idSet: Set<string>; expiresAt: number } | null = null;
-
-export function clearPermanentlyExcludedVocaIdsCache(): void {
-	excludedVocaCache = null;
-}
-
-export function getCachedPermanentlyExcludedVocaIds(): string[] | null {
-	if (excludedVocaCache != null && Date.now() < excludedVocaCache.expiresAt) {
-		return excludedVocaCache.ids;
-	}
-	return null;
-}
 
 export function normalizeSourceText(sourceText: string): string {
 	return normalizeAnswer(sourceText, KOREAN_LANGUAGE_CODE);
@@ -132,12 +118,11 @@ export async function findOtherTargetTextsBySourceText(
 
 export async function createVoca(vocaData: VocaCreate): Promise<VocaEntity> {
 	const document = await VocaModel.create(vocaData);
-	clearPermanentlyExcludedVocaIdsCache();
 	return toPojo(document.toObject());
 }
 
 export async function saveVoca(currentVoca: VocaEntity): Promise<VocaEntity> {
-	const { _id, ...vocaData } = currentVoca;
+	const { _id, learningTags: _learningTags, ...vocaData } = currentVoca;
 	const document = await VocaModel.findOneAndUpdate(
 		{ _id },
 		{ $set: toPojo(vocaData) },
@@ -148,18 +133,22 @@ export async function saveVoca(currentVoca: VocaEntity): Promise<VocaEntity> {
 		throw new Error(`Voca not found: ${_id}`);
 	}
 
-	clearPermanentlyExcludedVocaIdsCache();
 	return toPojo(document);
 }
 
 export async function updateVocaDifficultyIfCurrent(
 	vocaId: string,
 	currentDifficultyLevel: number,
-	nextDifficultyLevel: number
+	nextDifficultyLevel: number,
+	previousCount?: number
 ): Promise<VocaEntity | null> {
 	const document = await VocaModel.findOneAndUpdate(
-		{ _id: vocaId, difficultyLevel: currentDifficultyLevel },
-		{ $set: { difficultyLevel: nextDifficultyLevel } },
+		{
+			_id: vocaId,
+			difficultyLevel: currentDifficultyLevel,
+			difficultyCount: previousCount ?? null
+		},
+		{ $set: { difficultyLevel: nextDifficultyLevel }, $inc: { difficultyCount: 1 } },
 		{ returnDocument: 'after' }
 	).lean();
 
@@ -171,32 +160,8 @@ export async function findVocaByIds(vocaIds: string[]): Promise<VocaEntity[]> {
 	return documents.map(toPojo<VocaEntity>);
 }
 
-export async function findVocaDifficultiesByIds(
-	vocaIds: string[]
-): Promise<Pick<VocaEntity, '_id' | 'difficultyLevel'>[]> {
-	const documents = await VocaModel.find({ _id: { $in: vocaIds } })
-		.select({ _id: 1, difficultyLevel: 1 })
-		.lean();
-	return documents.map(toPojo<Pick<VocaEntity, '_id' | 'difficultyLevel'>>);
-}
-
-export async function findPermanentlyExcludedVocaIds(vocaIds?: string[]): Promise<string[]> {
-	if (vocaIds?.length === 0) return [];
-	if (excludedVocaCache != null && Date.now() < excludedVocaCache.expiresAt) {
-		return vocaIds == null
-			? excludedVocaCache.ids
-			: vocaIds.filter((id) => excludedVocaCache!.idSet.has(id));
-	}
-	if (vocaIds == null) {
-		const excludedIds = await VocaModel.distinct('_id', PERMANENTLY_EXCLUDED_VOCA_FILTER);
-		const ids = excludedIds.map(String);
-		excludedVocaCache = {
-			ids,
-			idSet: new Set(ids),
-			expiresAt: Date.now() + EXCLUDED_VOCA_CACHE_TTL_MS
-		};
-		return ids;
-	}
+export async function findPermanentlyExcludedVocaIds(vocaIds: string[]): Promise<string[]> {
+	if (vocaIds.length === 0) return [];
 	const excludedIds = await VocaModel.distinct('_id', {
 		_id: { $in: vocaIds },
 		...PERMANENTLY_EXCLUDED_VOCA_FILTER
