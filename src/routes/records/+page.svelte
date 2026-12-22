@@ -1,53 +1,24 @@
 <script lang="ts">
+	import LevelChart from '$lib/components/LevelChart.svelte';
 	import LevelOverview from '$lib/components/LevelOverview.svelte';
 	import PageHeader from '$lib/components/PageHeader.svelte';
 	import { formatLevel } from '$lib/shared/utils/level.util';
 
 	let { data } = $props();
-	const week = 7 * 86400000;
-	const points = $derived([
-		...data.history
-			.map((h) => ({ at: Date.parse(h.recordedAt), level: h.level }))
-			.filter((h) => h.at >= data.now - week),
-		{ at: data.now, level: data.level }
-	]);
-	const low = $derived(Math.min(...points.map((p) => p.level)) - 0.05);
-	const high = $derived(Math.max(...points.map((p) => p.level)) + 0.05);
-	const curve = $derived(
-		points.map((p) => [
-			8 + 584 * (1 - (data.now - p.at) / week),
-			8 + (124 * (high - p.level)) / (high - low)
-		])
-	);
 </script>
 
 <div class="page">
 	<PageHeader title="기록" />
 	<section class="game-card stack" aria-label="어휘 레벨 변화">
 		<LevelOverview level={data.level} summary={data.summary} />
-		{#if points.length > 1}
-			<svg viewBox="0 0 600 140" role="img" aria-label="최근 어휘 레벨 변화">
-				{#each [10, 70, 130] as y (y)}<path
-						d={'M8 ' + y + 'H592'}
-						stroke="currentColor"
-						opacity=".12"
-					/>{/each}
-				<polyline
-					fill="none"
-					stroke="currentColor"
-					stroke-width="4"
-					stroke-linejoin="round"
-					points={curve.map((pair) => pair.join(',')).join(' ')}
-				/>
-				{#each curve as [x, y], i (i)}<circle
-						cx={x}
-						cy={y}
-						r={i === curve.length - 1 ? 6 : 3}
-						fill="currentColor"><title>{formatLevel(points[i].level)}</title></circle
-					>{/each}</svg
-			>
-			<div class="spread caption"><span>7일 전</span><span>오늘</span></div>
-		{:else}<p class="caption">학습 기록이 쌓이면 성장 그래프가 나타나요.</p>{/if}
+		<LevelChart
+			history={data.history.map((entry) => ({
+				level: entry.level,
+				at: Date.parse(entry.recordedAt)
+			}))}
+			level={data.level}
+			now={data.now}
+		/>
 	</section>
 	<section class="game-card stack" aria-labelledby="ranking-title">
 		<header class="spread">
@@ -73,10 +44,6 @@
 </div>
 
 <style>
-	svg {
-		width: 100%;
-		color: var(--primary);
-	}
 	.ranking-list {
 		display: grid;
 		gap: var(--spacing-1);
