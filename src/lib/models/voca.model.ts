@@ -7,6 +7,7 @@ import {
 	MIN_LEVEL,
 	MIN_UTILITY_SCORE
 } from '$lib/shared/types/general.type';
+import { LEARNING_GOALS } from '$lib/shared/types/learning-goal.type';
 import { PARTS_OF_SPEECH, QUIZ_EXCLUSION_RULES } from '$lib/shared/types/voca.type';
 
 const vocaSchema = new mongoose.Schema({
@@ -51,7 +52,13 @@ const vocaSchema = new mongoose.Schema({
 	},
 	synonymTexts: { type: [String], required: false, default: undefined },
 	synonymsUpdatedAt: { type: Date, required: false, default: null },
-	hasExamples: { type: Boolean, required: false, default: undefined }
+	hasExamples: { type: Boolean, required: false, default: undefined },
+	goalOnly: { type: Boolean, default: undefined },
+	learningTags: {
+		type: [String],
+		enum: Object.keys(LEARNING_GOALS).filter((goal) => goal !== 'all'),
+		default: undefined
+	}
 });
 
 vocaSchema.index({ targetLang: 1, sourceText: 1 });
@@ -59,6 +66,10 @@ vocaSchema.index({ targetLang: 1, normalizedTargetText: 1 });
 vocaSchema.index({ targetLang: 1, sourceText: 1, normalizedTargetText: 1 });
 vocaSchema.index({ difficultyLevel: 1, utilityScore: -1 });
 vocaSchema.index({ difficultyLevel: 1, utilityScore: -1, originKey: 1 });
+vocaSchema.index(
+	{ learningTags: 1, difficultyLevel: 1, utilityScore: -1, originKey: 1 },
+	{ partialFilterExpression: { learningTags: { $exists: true } } }
+);
 vocaSchema.index({ targetLang: 1, utilityScore: 1, originKey: 1 });
 vocaSchema.index({ utilityScore: 1, scoreReviewCount: 1, originKey: 1 });
 vocaSchema.index({ scoreEvaluatedAt: 1, originKey: 1 });

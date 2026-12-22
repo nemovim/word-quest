@@ -112,6 +112,34 @@ npm.cmd run vocas:review -- apply reviewed.json
 npm.cmd run vocas:review -- apply reviewed.json --write
 ```
 
+## 목표별 어휘
+
+던전 학습에서 전체 어휘, 일상, 말하기, 글쓰기, 업무, 학술, 시험 준비 중 목표를 선택할 수 있습니다.
+새 단어 출제 시 현재 레벨 범위에서 목표에 맞는 새 어휘를 우선 출제하고, 부족한 자리는 같은 범위의 일반 어휘로 채웁니다.
+학술에서 통계나 컴퓨터과학을 고르면 해당 분야 다음으로 학술 일반을 우선합니다. 시험 준비는 TOEIC 학습 어휘 목록을 사용합니다.
+
+```sh
+npm run vocas:tags
+npm run vocas:tags -- --write
+```
+
+첫 명령은 예상 태그와 레벨별 출제 가능 수, 뜻풀이 표본을 `logs/learning-tags/`에 저장합니다.
+`--write`로 해당 데이터베이스의 영어 단어장에 태그를 반영합니다. 새 어휘를 추가한 뒤 같은 명령을 다시 실행할 수 있습니다.
+빈도표는 첫 실행에 받아 `dict/learning-goals/`에서 재사용합니다. 분류에는 AI가 필요하지 않습니다.
+
+- 일상·말하기·글쓰기는 [Lingevo 단어 빈도표](https://lingevo.com/resources/)를 사용합니다. 이 빈도표는 [Open American National Corpus](https://anc.org/data/oanc/)에서 파생했습니다.
+- 회화 품사와 여러 단어로 된 표현은 Leech, Rayson, Wilson의 [British National Corpus 대화 빈도표 3.1](https://ucrel.lancs.ac.uk/bncfreq/flists.html)로 보완합니다. 빈도표는 [CC BY-SA 2.0 UK](https://creativecommons.org/licenses/by-sa/2.0/uk/)로 제공됩니다.
+- 학술 일반은 말뭉치의 학술 장르와 Browne, Culligan, Phillips의 [New Academic Word List 1.2](https://www.newgeneralservicelist.com/new-academic-word-list)를 함께 사용합니다. 목록은 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)으로 제공됩니다.
+- 논문 표현은 CC BY 논문 말뭉치에서 뽑은 [Open Phrasebank의 Elsevier 구문 목록](https://open-phrasebank.readthedocs.io/en/stable/phrasebank.html)을 대조합니다. 통계와 컴퓨터과학은 [NIST 통계 용어집](https://www.itl.nist.gov/div898/handbook/glossary.htm)과 [NIST 알고리즘·자료구조 사전](https://xlinux.nist.gov/dads/terms.html) 및 단어장의 뜻풀이를 활용합니다.
+- 업무와 TOEIC은 Browne과 Culligan의 [Business Service List](https://www.newgeneralservicelist.com/business-service-list)와 [TOEIC Service List](https://www.newgeneralservicelist.com/toeic-service-list)를 사용합니다. 여러 뜻이 있는 TOEIC 어휘는 [Adam Jenkins의 TSL 뜻풀이](https://exchange.moodlejapan.org/local/oerexchange/resource.php?id=8)로 확인합니다. 이 목록과 뜻풀이는 CC BY-SA 4.0으로 제공됩니다.
+
+통계·논문·업무용으로 작성한 한영 예문을 추가하려면 아래 명령을 사용합니다. 이 표현의 새 문제는 해당 태그로 학습할 때 출제합니다. 같은 명령은 여러 번 실행할 수 있으며, 단어가 이미 같은 한영 쌍으로 등록된 경우 기존 항목을 보존합니다. 예문을 추가한 뒤 태그를 일괄 분류합니다.
+
+```sh
+npm run vocas:goal-examples -- --write
+npm run vocas:tags -- --write
+```
+
 ## 예문 생성
 
 예문 생성은 난이도와 활용도가 모두 평가된 등록 단어를 **활용도가 높은 순서**로 처리합니다.

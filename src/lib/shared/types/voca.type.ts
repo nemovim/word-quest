@@ -1,4 +1,5 @@
 import type { LanguageCode, UserId, VocaId } from '$lib/shared/types/general.type';
+import type { LearningTag } from '$lib/shared/types/learning-goal.type';
 
 export const PARTS_OF_SPEECH = {
 	INTERJECTION: 'interjection',
@@ -56,6 +57,8 @@ export type VocaCreate = {
 	synonymTexts?: string[];
 	synonymsUpdatedAt?: Date | null;
 	hasExamples?: boolean;
+	goalOnly?: boolean;
+	learningTags?: LearningTag[];
 };
 
 export type VocaEntity = VocaCreate & {
