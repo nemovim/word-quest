@@ -120,6 +120,7 @@
 	.tooltip {
 		position: absolute;
 		border-radius: var(--radius-sm);
+		--corner: squircle;
 		padding: var(--spacing-1) var(--spacing-2);
 		background: var(--text);
 		color: var(--surface);

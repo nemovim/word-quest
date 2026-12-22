@@ -367,7 +367,7 @@
 
 <div class="session" class:exhausted>
 	{#if practice}
-		<div class="game-card compact spread practice">
+		<div class="game-card spread practice">
 			<strong>{@render levelLabel()}</strong>
 			<small class="caption">일반 학습 · 전투 보상 없음</small>
 			{#if recoverySeconds > 0}<span class="game-pill"
@@ -577,6 +577,7 @@
 		background: var(--surface);
 		padding: 0 var(--spacing-1);
 		border-radius: var(--radius-sm);
+		--corner: squircle;
 		color: var(--success-strong);
 		margin-inline-start: var(--spacing-1);
 	}

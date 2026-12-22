@@ -58,8 +58,29 @@
 	--gold-soft: oklch(0.96 0.06 90);
 }
 
+/* Set on an element, not inherited: the shape of its own corners. */
+@property --corner {
+	syntax: '*';
+	inherits: false;
+	initial-value: round;
+}
+
 * {
 	box-sizing: border-box;
+	corner-shape: var(--corner);
+}
+
+/*
+ * Every --radius-* corner is a squircle, which eases into the edge. It looks tighter than an arc of
+ * the same radius, so the radii grow with it. Browsers without support keep the plain arcs.
+ */
+@supports (corner-shape: squircle) {
+	:root {
+		--radius-xs: 0.7rem;
+		--radius-sm: 1.1rem;
+		--radius-md: 1.65rem;
+		--radius-lg: 2.4rem;
+	}
 }
 
 html {
@@ -162,6 +183,7 @@ button:disabled {
 	margin-bottom: 4px;
 	border: 2px solid var(--button-border);
 	border-radius: var(--radius-md);
+	--corner: squircle;
 	padding: 0.6rem 1.1rem;
 	font-weight: var(--weight-bold);
 	color: var(--button-ink);
@@ -240,6 +262,7 @@ button:disabled[aria-busy='true'] {
 	width: 100%;
 	border: var(--border);
 	border-radius: var(--radius-sm);
+	--corner: squircle;
 	padding: var(--spacing-3) var(--spacing-4);
 	background: var(--surface);
 }
@@ -334,6 +357,7 @@ button:disabled[aria-busy='true'] {
 	align-items: center;
 	gap: var(--spacing-2);
 	border-radius: var(--radius-md);
+	--corner: squircle;
 	padding: var(--spacing-3) var(--spacing-4);
 	background: var(--primary-soft);
 	color: var(--primary-strong);
@@ -385,6 +409,7 @@ button:disabled[aria-busy='true'] {
 
 .highlight {
 	border-radius: var(--radius-xs);
+	--corner: squircle;
 	padding: 0.05em 0.35em;
 	background: var(--primary-soft);
 	color: var(--primary-strong);
@@ -413,18 +438,22 @@ button:disabled[aria-busy='true'] {
 	padding: clamp(var(--spacing-4), 3vw, var(--spacing-6));
 	border: var(--border);
 	border-radius: var(--radius-lg);
+	--corner: squircle;
 	background: var(--surface);
 	box-shadow: var(--surface-shadow);
 }
 
-/* Cards of the quiz screen: small, and all with the same inner edge. */
-.game-card.compact {
-	padding: var(--spacing-3);
+/* Low screens, such as a phone on its side, have no height to spare. */
+@media (max-height: 500px) {
+	.game-card {
+		padding: var(--spacing-3);
+	}
 }
 
 .game-inset,
 .stat-tile {
 	border-radius: var(--radius-md);
+	--corner: squircle;
 	background: var(--surface-soft);
 }
 

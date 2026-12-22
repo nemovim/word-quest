@@ -65,7 +65,7 @@
 	});
 </script>
 
-<aside class="game-card compact dungeon-hud" aria-label="몬스터 전투">
+<aside class="game-card dungeon-hud" aria-label="몬스터 전투">
 	<div class="status-header">
 		<strong class="game-pill soft level">{@render levelLabel()}</strong>
 		{#if player}
@@ -132,7 +132,7 @@
 <style>
 	.dungeon-hud {
 		display: grid;
-		gap: var(--spacing-2);
+		gap: var(--spacing-3);
 	}
 
 	.status-header {
@@ -226,6 +226,12 @@
 	}
 	@media (max-width: 42rem), (max-height: 500px) {
 		.status-header {
+			gap: var(--spacing-2);
+		}
+	}
+
+	@media (max-height: 500px) {
+		.dungeon-hud {
 			gap: var(--spacing-2);
 		}
 	}

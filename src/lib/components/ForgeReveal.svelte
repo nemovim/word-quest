@@ -177,6 +177,7 @@
 		width: min(100%, 24rem);
 		border: var(--border);
 		border-radius: var(--radius-md);
+		--corner: squircle;
 		padding: var(--spacing-2) var(--spacing-4) var(--spacing-4);
 		background: var(--surface);
 		font-size: var(--text-sm);

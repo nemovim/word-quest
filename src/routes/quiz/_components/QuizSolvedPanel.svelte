@@ -37,7 +37,7 @@
 
 <section
 	aria-live="polite"
-	class="game-card compact solved-panel"
+	class="game-card solved-panel"
 	class:is-pass={solvedResult.status === 'pass'}
 >
 	<div class="solved-body">

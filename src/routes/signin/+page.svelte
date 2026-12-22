@@ -97,6 +97,7 @@
 		height: 2.4rem;
 		border: var(--border);
 		border-radius: var(--radius-md);
+		--corner: squircle;
 		background: var(--surface);
 		color: var(--primary);
 		box-shadow: var(--surface-shadow);
@@ -281,6 +282,7 @@
 		.entry {
 			grid-template-columns: 1fr;
 			border-radius: var(--radius-lg);
+			--corner: squircle;
 		}
 		.invitation {
 			padding: var(--spacing-8) var(--spacing-4) var(--spacing-6);

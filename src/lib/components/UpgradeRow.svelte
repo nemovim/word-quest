@@ -112,8 +112,9 @@
 
 	.button {
 		flex-wrap: wrap;
-		min-width: 8rem;
-		padding-inline: var(--spacing-3);
+		min-width: 7rem;
+		min-height: 40px;
+		padding: var(--spacing-1) var(--spacing-2);
 	}
 
 	/* Prices must stay readable while the button is unavailable. */

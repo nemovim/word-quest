@@ -205,6 +205,7 @@
 			right: 0;
 			z-index: 8;
 			border-radius: var(--radius-md) var(--radius-md) 0 0;
+			--corner: squircle;
 			padding-bottom: calc(var(--spacing-2) + env(safe-area-inset-bottom));
 		}
 
@@ -213,6 +214,7 @@
 			gap: 0.1rem;
 			min-height: 3.1rem;
 			border-radius: var(--radius-sm);
+			--corner: squircle;
 			padding-inline: 0;
 			font-size: var(--text-xs);
 		}

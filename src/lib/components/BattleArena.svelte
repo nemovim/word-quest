@@ -122,7 +122,7 @@
 		grid-template-rows: 1fr 1fr;
 		align-items: center;
 		column-gap: 0.9rem;
-		padding: var(--spacing-2) var(--spacing-3);
+		padding: var(--spacing-3) var(--spacing-4);
 	}
 	.arena.boss {
 		background: var(--gold-soft);

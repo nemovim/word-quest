@@ -59,6 +59,7 @@
 		gap: var(--spacing-2);
 		padding: var(--spacing-2);
 		border-radius: var(--radius-md);
+		--corner: squircle;
 		font-size: var(--text-sm);
 	}
 

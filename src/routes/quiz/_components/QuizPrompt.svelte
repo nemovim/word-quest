@@ -259,7 +259,7 @@
 	{/if}
 </QuizHeader>
 
-<section class="game-card compact stack prompt-panel" aria-label="예문 빈칸 퀴즈">
+<section class="game-card stack prompt-panel" aria-label="예문 빈칸 퀴즈">
 	<p>
 		<FilledSentence template={encounter.promptTemplate} fillText={encounter.promptFillText} />
 	</p>
@@ -347,7 +347,7 @@
 
 		{#if wrongResult}
 			<aside
-				class="game-card compact stack wrong-answer"
+				class="game-card stack wrong-answer"
 				class:synonym={wrongResult.isSynonym}
 				role="status"
 			>
@@ -437,6 +437,7 @@
 		border: 0;
 		border-bottom: 3px solid var(--primary);
 		border-radius: var(--radius-xs) var(--radius-xs) 0 0;
+		--corner: squircle;
 		background: var(--primary-soft);
 		font: inherit;
 		font-weight: var(--weight-bold);
@@ -542,6 +543,7 @@
 		align-items: center;
 		gap: var(--spacing-2);
 		justify-self: start;
+		margin-block: calc(-1 * var(--spacing-1));
 	}
 
 	.review:disabled {
@@ -565,6 +567,7 @@
 	.submitted-value {
 		padding: 0.1rem 0.5rem;
 		border-radius: var(--radius-xs);
+		--corner: squircle;
 		background: var(--surface);
 	}
 
@@ -592,7 +595,7 @@
 			--stack-gap: var(--spacing-1);
 		}
 		.prompt-panel {
-			--stack-gap: var(--spacing-1);
+			--stack-gap: var(--spacing-2);
 		}
 		.blanks input,
 		.solved-answer {

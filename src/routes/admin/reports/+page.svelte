@@ -659,6 +659,7 @@
 	.panel {
 		border: var(--border);
 		border-radius: var(--radius-md);
+		--corner: squircle;
 		padding: var(--spacing-4);
 	}
 
@@ -686,6 +687,7 @@
 
 	.changed {
 		border-radius: var(--radius-sm);
+		--corner: squircle;
 		padding: var(--spacing-2);
 		background: var(--success-soft);
 		color: var(--success-strong);
@@ -712,6 +714,7 @@
 		margin: 0;
 		border: var(--border);
 		border-radius: var(--radius-sm);
+		--corner: squircle;
 		padding: var(--spacing-3);
 	}
 
