@@ -15,6 +15,7 @@
 		"test": "vitest run",
 		"test:watch": "vitest",
 		"vocas:score": "node --env-file=.env scripts/score-vocas.ts",
+		"vocas:review": "node --env-file=.env scripts/review-scores.ts",
 		"vocas:examples": "node --env-file=.env scripts/generate-examples.ts",
 		"vocas:pronunciations": "node --env-file=.env scripts/backfill-pronunciations.ts",
 		"vocas:synonyms": "node --env-file=.env scripts/extract-synonyms.ts",

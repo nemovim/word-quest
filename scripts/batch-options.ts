@@ -88,12 +88,13 @@ export function readExampleOptions(args: string[]) {
 }
 
 export function scoreFilter(mode: ScoreMode) {
-	if (mode === 'zero') return { utilityScore: 0, scoreReviewCount: { $ne: 2 } };
-	if (mode === 'missing')
-		return {
-			$or: [{ difficultyLevel: null }, { utilityScore: null }, { scoreEvaluationDeferred: true }]
-		};
-	return {};
+	const unlocked = { scoreReviewedManually: { $ne: true } };
+	if (mode === 'all') return unlocked;
+	// The model repeats the same answer for deferred words, so they wait for a manual review instead.
+	const pending = { ...unlocked, scoreEvaluationDeferred: { $ne: true } };
+	return mode === 'zero'
+		? { ...pending, utilityScore: 0, scoreReviewCount: { $ne: 2 } }
+		: { ...pending, $or: [{ difficultyLevel: null }, { utilityScore: null }] };
 }
 
 export function examplePipeline(

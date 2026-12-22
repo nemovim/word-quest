@@ -19,9 +19,15 @@ describe('batch options', () => {
 
 	it('treats either missing score as unevaluated', () => {
 		expect(scoreFilter('missing')).toEqual({
-			$or: [{ difficultyLevel: null }, { utilityScore: null }, { scoreEvaluationDeferred: true }]
+			scoreReviewedManually: { $ne: true },
+			scoreEvaluationDeferred: { $ne: true },
+			$or: [{ difficultyLevel: null }, { utilityScore: null }]
 		});
-		expect(scoreFilter('all')).toEqual({});
+	});
+
+	it('never selects manually reviewed scores', () => {
+		for (const mode of ['all', 'missing', 'zero'] as const)
+			expect(scoreFilter(mode)).toMatchObject({ scoreReviewedManually: { $ne: true } });
 	});
 
 	it('accepts a UTC resume time only for all mode', () => {

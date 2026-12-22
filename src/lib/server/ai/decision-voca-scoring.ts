@@ -27,7 +27,7 @@ const difficultyLevels = [
 	'An exceptionally difficult expression requiring expert or highly specialized knowledge.'
 ];
 
-type DecisionEvidence = {
+export type DecisionEvidence = {
 	model: string;
 	validProbability: number;
 	confidence: { difficulty: number; koreanUsage: number; targetUsage: number };
@@ -35,13 +35,17 @@ type DecisionEvidence = {
 	probabilities: Record<string, Record<string, number>>;
 };
 
-export class UncertainVocaScoreError extends Error {
-	readonly attempts: DecisionEvidence[];
-	constructor(attempts: DecisionEvidence[]) {
-		super('단어 점수의 확신도가 낮아 평가를 보류했습니다.');
-		this.name = 'UncertainVocaScoreError';
-		this.attempts = attempts;
-	}
+/**
+ * Between these probabilities the model cannot separate good pairs from bad ones, so only a clear
+ * rejection may erase the usage score.
+ */
+const INVALID_BELOW = 0.3;
+const VALID_FROM = 0.7;
+export type PairSuitability = 'valid' | 'uncertain' | 'invalid';
+
+function classifySuitability(probability: number): PairSuitability {
+	if (probability >= VALID_FROM) return 'valid';
+	return probability < INVALID_BELOW ? 'invalid' : 'uncertain';
 }
 
 async function requestDecision(input: VocaScoringInput, model: string) {
@@ -142,14 +146,14 @@ async function requestDecision(input: VocaScoringInput, model: string) {
 	const difficulty = score('difficulty', 10, 2);
 	const korean = score('koreanUsage', 5, 1);
 	const target = score('targetUsage', 5, 1);
-	const isValid = valid.noul >= 0.7 ? 1 : 0;
+	const suitability = classifySuitability(valid.noul);
 	return {
 		score: {
 			difficultyLevel: difficulty.value,
 			koreanUsage: korean.value,
 			englishUsage: target.value,
-			isValid,
-			utilityScore: isValid ? Math.min(korean.value, target.value) : 0
+			suitability,
+			utilityScore: suitability === 'invalid' ? 0 : Math.min(korean.value, target.value)
 		},
 		evidence: {
 			model: data.model || model,

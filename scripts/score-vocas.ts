@@ -6,11 +6,13 @@ import { nextBatchSize, readScoringOptions, scoreFilter, type ScoreMode } from '
 import { createLogFile } from './log-file.ts';
 import {
 	scoreVocaWithDecisionModel,
-	UncertainVocaScoreError
+	type DecisionEvidence,
+	type PairSuitability
 } from '../src/lib/server/ai/decision-voca-scoring.ts';
 import { decodeHtmlEntities } from '../src/lib/shared/utils/html-entity.util.ts';
 
 const BATCH_SIZE = 100;
+const CONCURRENCY = 20;
 
 type VocaForScoring = {
 	_id: mongoose.Types.ObjectId;
@@ -32,7 +34,8 @@ type Score = {
 	difficultyLevel: number;
 	koreanUsage: number;
 	englishUsage: number;
-	isValid: number;
+	suitability: PairSuitability;
+	attempts: DecisionEvidence[];
 	utilityScore: number;
 	previous: VocaForScoring;
 };
@@ -94,42 +97,28 @@ async function loadBatch(
 
 async function requestScores(vocas: VocaForScoring[]) {
 	const scores: Score[] = [];
-	const deferred: Array<{
-		id: string;
-		sourceText: string;
-		targetText: string;
-		attempts: UncertainVocaScoreError['attempts'];
-	}> = [];
 	// Bound concurrency so a large database run does not flood the provider.
-	for (let index = 0; index < vocas.length; index += 5) {
-		const batch = vocas.slice(index, index + 5);
+	for (let index = 0; index < vocas.length; index += CONCURRENCY) {
+		const batch = vocas.slice(index, index + CONCURRENCY);
 		const scored = await Promise.all(
 			batch.map(async (voca) => {
-				try {
-					const result = await scoreVocaWithDecisionModel({
-						sourceText: decodeHtmlEntities(voca.sourceText),
-						sourceDefinition: decodeHtmlEntities(voca.sourceDefinition),
-						partOfSpeech: voca.partOfSpeech,
-						targetLang: voca.targetLang,
-						targetText: decodeHtmlEntities(voca.targetText),
-						targetDefinition: decodeHtmlEntities(voca.targetDefinition)
-					});
-					return { id: voca._id.toString(), previous: voca, ...result };
-				} catch (error) {
-					if (!(error instanceof UncertainVocaScoreError)) throw error;
-					deferred.push({
-						id: voca._id.toString(),
-						sourceText: voca.sourceText,
-						targetText: voca.targetText,
-						attempts: error.attempts
-					});
-					return null;
-				}
+				const result = await scoreVocaWithDecisionModel({
+					sourceText: decodeHtmlEntities(voca.sourceText),
+					sourceDefinition: decodeHtmlEntities(voca.sourceDefinition),
+					partOfSpeech: voca.partOfSpeech,
+					targetLang: voca.targetLang,
+					targetText: decodeHtmlEntities(voca.targetText),
+					targetDefinition: decodeHtmlEntities(voca.targetDefinition)
+				});
+				return { id: voca._id.toString(), previous: voca, ...result };
 			})
 		);
-		scores.push(...scored.filter((item): item is NonNullable<typeof item> => item !== null));
+		scores.push(...scored);
 	}
-	return { scores, deferred };
+	return {
+		scores: scores.filter((score) => score.suitability !== 'uncertain'),
+		deferred: scores.filter((score) => score.suitability === 'uncertain')
+	};
 }
 
 async function saveScores(scores: Score[], mode: ScoreMode): Promise<number> {
@@ -314,7 +303,11 @@ async function processBatches({
 			await markDeferred(vocas, new Set(deferred.map((item) => item.id)));
 			await appendFile(
 				`${reportPath}.deferred.jsonl`,
-				deferred.map((item) => JSON.stringify(item)).join('\n') + '\n',
+				deferred
+					.map(({ id, previous: { sourceText, targetText }, attempts }) =>
+						JSON.stringify({ id, sourceText, targetText, attempts })
+					)
+					.join('\n') + '\n',
 				'utf8'
 			);
 			deferredCount += deferred.length;

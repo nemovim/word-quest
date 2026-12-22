@@ -48,6 +48,8 @@ export type VocaCreate = {
 	scoreReviewCount?: number;
 	scoreEvaluatedAt?: Date | null;
 	scoreEvaluationDeferred?: boolean;
+	/** A person decided the score, so batch scoring must not overwrite it. */
+	scoreReviewedManually?: boolean;
 	quizExcludedByReportId?: string;
 	quizExclusionRule?: QuizExclusionRule;
 	/** WordNet synonym lemmas and their irregular forms (lowercase); see scripts/extract-synonyms.ts */

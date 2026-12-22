@@ -163,7 +163,8 @@ describe('quiz-report.repository', () => {
 					difficultyLevel: 7,
 					utilityScore: 4,
 					scoreReviewCount: 0,
-					scoreEvaluatedAt: null
+					scoreEvaluatedAt: null,
+					scoreReviewedManually: true
 				})
 			}),
 			{ session: 'session', runValidators: true }

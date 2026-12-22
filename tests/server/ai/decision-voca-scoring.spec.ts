@@ -25,7 +25,7 @@ it('retries a rate-limited decision request', async () => {
 	vi.stubGlobal('fetch', fetchMock);
 	const result = scoreVocaWithDecisionModel(input);
 	await vi.runAllTimersAsync();
-	expect((await result).isValid).toBe(1);
+	expect((await result).suitability).toBe('valid');
 	expect(fetchMock).toHaveBeenCalledTimes(2);
 });
 
@@ -88,15 +88,17 @@ function decision(valid: number, confidence: number, score = 1) {
 }
 
 it.each([
-	[0.699, 0, 0],
-	[0.7, 1, 3]
+	[0.299, 'invalid', 0],
+	[0.3, 'uncertain', 3],
+	[0.699, 'uncertain', 3],
+	[0.7, 'valid', 3]
 ])(
-	'applies the learning suitability threshold at %s regardless of score confidence',
-	async (probability, isValid, utilityScore) => {
+	'keeps the usage score unless the pair is clearly rejected (%s)',
+	async (probability, suitability, utilityScore) => {
 		vi.stubEnv('OPENROUTER_API_KEY', 'test-key');
 		vi.stubGlobal('fetch', vi.fn().mockResolvedValue(decision(probability, 0.1, 2)));
 		const result = await scoreVocaWithDecisionModel(input);
-		expect(result).toMatchObject({ isValid, utilityScore, difficultyLevel: 3 });
+		expect(result).toMatchObject({ suitability, utilityScore, difficultyLevel: 3 });
 		expect(result.attempts[0].confidence.difficulty).toBe(0.1);
 	}
 );

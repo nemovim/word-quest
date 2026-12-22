@@ -35,8 +35,10 @@ npm install
 `.env.example`을 `.env`로 복사하고 실제 값을 입력합니다. `MONGO_URI`, Google OAuth 설정,
 `AUTH_SECRET`, `OPENROUTER_API_KEY`는 애플리케이션의 핵심 기능에 필요합니다. 단어 점수 평가에
 사용할 OpenRouter 결정 모델은 `OPENROUTER_DECISION_MODEL`로 지정합니다.
-한국어 단서와 목표 표현의 학습 적합성 확률이 0.70 미만이면 활용도를 0으로 처리합니다.
-난이도와 사용 빈도의 확신도는 기록하며, 확신도가 낮더라도 점수를 보류하지 않습니다.
+한국어 단서와 목표 표현의 학습 적합성 확률이 0.30 미만이면 활용도를 0으로 처리합니다.
+0.30 이상 0.70 미만은 결정 모델이 적합한 짝을 가려내지 못하는 구간이라 0점으로 확정하지 않습니다.
+일괄 채점에서는 보류해 직접 검토하고, 앱에서 추가하는 단어는 사용 빈도로 활용도를 정합니다.
+난이도와 사용 빈도의 확신도는 기록하며, 이 확신도가 낮다는 이유로는 보류하지 않습니다.
 활용도가 2 이상인 단어를 추천 및 퀴즈에 사용합니다.
 `.env`의 `OPENROUTER_API_KEY`는 채점·예문 생성·검토에 공통으로 쓰며,
 `OPENROUTER_MODEL`은 예문 생성용 텍스트 모델,
@@ -83,12 +85,13 @@ SvelteKit 내장 서비스 워커를 사용하며 별도 PWA 런타임 플러그
 `all` 모드에서 제한을 걸어 재실행하면 처음부터 다시 선택하므로 자동 이어받기는 하지 않습니다.
 결정 모델이 확신하지 못한 단어는 기존 점수를 보존하면서 보류 상태로 표시하고 실행 보고서 옆의
 `.deferred.jsonl` 파일에 판정 확률, 점수, 확신도와 모델이 반환한 단계별 확률 분포를 기록합니다.
-확률 분포의 단계 번호는 API 원본 그대로 0부터 시작합니다. 다음 실행에서 다시 평가할 수 있습니다.
+확률 분포의 단계 번호는 API 원본 그대로 0부터 시작합니다. 결정 모델은 같은 단어에 같은 답을 내므로
+보류된 단어는 `missing`과 `zero`에서 다시 평가하지 않고 아래의 직접 검토로 처리합니다.
 아래 명령은 PowerShell의 `npm.ps1`이 옵션을 소비할 수 있어 `npm.cmd`를 사용합니다.
 
 | 모드      | 역할                                                           |
 | --------- | -------------------------------------------------------------- |
-| `missing` | 난이도나 활용도가 없거나 점수 평가가 보류된 단어를 평가합니다. |
+| `missing` | 난이도나 활용도가 없는 단어를 평가합니다.                      |
 | `zero`    | 첫 평가에서 `utilityScore` 0을 받은 단어를 한 번 재검사합니다. |
 | `all`     | 모든 등록 단어의 기존 점수를 다시 평가합니다.                  |
 
@@ -96,6 +99,17 @@ SvelteKit 내장 서비스 워커를 사용하며 별도 PWA 런타임 플러그
 npm.cmd run vocas:score -- missing --limit=10
 npm.cmd run vocas:score -- all --limit=100
 npm.cmd run vocas:score -- all
+```
+
+보류된 단어는 아래 순서로 직접 검토합니다. `export`가 만든 파일의 `koreanUsage`와 `targetUsage`에
+사용 빈도(1~5, 소수 첫째 자리)를 적고, 학습에 맞지 않는 짝은 0으로 적습니다. 활용도는 둘 중 낮은 값입니다.
+`--write`를 붙여야 저장하며, 저장 전 값은 `logs/voca-scoring/`에 백업합니다.
+직접 검토한 점수(`scoreReviewedManually`)는 어떤 채점 모드로도 덮어쓰지 않습니다.
+
+```sh
+npm.cmd run vocas:review -- export
+npm.cmd run vocas:review -- apply reviewed.json
+npm.cmd run vocas:review -- apply reviewed.json --write
 ```
 
 ## 예문 생성

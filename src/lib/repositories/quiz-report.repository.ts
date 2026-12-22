@@ -171,7 +171,8 @@ export async function applyQuizReportProposal(input: {
 					$set: {
 						...proposedVoca,
 						normalizedTargetText: normalizeAnswer(proposedVoca.targetText, proposedVoca.targetLang),
-						...(scoreChanged ? { scoreReviewCount: 0, scoreEvaluatedAt: null } : {})
+						...(scoreChanged ? { scoreReviewCount: 0, scoreEvaluatedAt: null } : {}),
+						scoreReviewedManually: scoreChanged
 					}
 				},
 				{ session, runValidators: true }
