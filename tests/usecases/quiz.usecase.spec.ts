@@ -249,10 +249,10 @@ describe('quiz.usecase', () => {
 			.spyOn(QuizCardRepository, 'findNewQuizCandidates')
 			.mockResolvedValue([]);
 
-		await loadQuizPage(makeUser({ learningGoal: 'speaking' }));
+		await loadQuizPage(makeUser({ learningGoal: 'everyday' }));
 
 		expect(findCandidates).toHaveBeenCalledExactlyOnceWith(
-			expect.objectContaining({ learningTag: 'speaking' })
+			expect.objectContaining({ learningTag: 'everyday' })
 		);
 	});
 

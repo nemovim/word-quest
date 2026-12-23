@@ -7,7 +7,7 @@ import {
 	MIN_LEVEL,
 	MIN_UTILITY_SCORE
 } from '$lib/shared/types/general.type';
-import { LEARNING_GOALS } from '$lib/shared/types/learning-goal.type';
+import { LEARNING_TAGS } from '$lib/shared/types/learning-goal.type';
 import { PARTS_OF_SPEECH, QUIZ_EXCLUSION_RULES } from '$lib/shared/types/voca.type';
 
 const vocaSchema = new mongoose.Schema({
@@ -57,7 +57,7 @@ const vocaSchema = new mongoose.Schema({
 	goalOnly: { type: Boolean, default: undefined },
 	learningTags: {
 		type: [String],
-		enum: Object.keys(LEARNING_GOALS).filter((goal) => goal !== 'all'),
+		enum: LEARNING_TAGS,
 		default: undefined
 	}
 });

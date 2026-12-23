@@ -239,13 +239,13 @@ describe('quiz-card.repository', () => {
 		expect(quizCardFindMock).not.toHaveBeenCalled();
 	});
 
-	it('fills a specialty goal from its parent before using general vocabulary', async () => {
+	it('fills a goal from general vocabulary once its own words run out', async () => {
 		const statistics = makeVoca({
 			_id: 'statistics',
 			normalizedTargetText: 'statistics',
 			difficultyLevel: 5,
 			utilityScore: 2.2,
-			learningTags: ['statistics', 'academic'],
+			learningTags: ['academic', 'csat'],
 			goalOnly: true
 		});
 		const academic = makeVoca({
@@ -297,30 +297,23 @@ describe('quiz-card.repository', () => {
 			currentLevel: 5,
 			difficultyBands: [5],
 			excludedVocaIds: ['previously-seen'],
-			learningTag: 'statistics',
+			learningTag: 'academic',
 			limit: 3
 		});
 
-		expect(candidates.map(({ voca }) => voca._id)).toEqual(['statistics', 'academic', 'general']);
+		expect(candidates.map(({ voca }) => voca._id)).toEqual(['academic', 'statistics', 'general']);
 		expect(vocaFindMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				learningTags: 'statistics',
+				learningTags: 'academic',
 				difficultyLevel: { $gte: 4.5, $lt: 5.5 },
 				_id: { $nin: ['previously-seen'] }
 			})
 		);
 		expect(vocaFindMock).toHaveBeenCalledWith(
 			expect.objectContaining({
-				learningTags: 'academic',
-				difficultyLevel: { $gte: 4.5, $lt: 5.5 },
-				_id: { $nin: ['previously-seen', 'statistics'] }
-			})
-		);
-		expect(vocaFindMock).toHaveBeenCalledWith(
-			expect.objectContaining({
 				difficultyLevel: { $gte: 4.5, $lt: 5.5 },
 				goalOnly: { $ne: true },
-				_id: { $nin: ['previously-seen', 'statistics', 'academic'] }
+				_id: { $nin: ['previously-seen', 'academic', 'statistics'] }
 			})
 		);
 	});

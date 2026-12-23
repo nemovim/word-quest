@@ -9,7 +9,6 @@ import {
 	MIN_RECOMMENDED_UTILITY_SCORE,
 	MIN_LEVEL
 } from '$lib/shared/types/general.type';
-import { getParentLearningTag } from '$lib/shared/types/learning-goal.type';
 import { clampNumber, toPojo } from '$lib/shared/utils/general.util';
 
 export type QuizCandidate = {
@@ -239,27 +238,21 @@ export async function findNewQuizCandidates(
 	input: NewQuizCandidateQuery
 ): Promise<QuizCandidate[]> {
 	if (input.limit <= 0) return [];
-	if (input.learningTag == null) return selectNewQuizCandidates(input);
+	const candidates = await selectNewQuizCandidates(input);
+	if (input.learningTag == null || candidates.length >= input.limit) return candidates;
 
-	const parentTag = getParentLearningTag(input.learningTag);
-	const tags = parentTag == null ? [input.learningTag] : [input.learningTag, parentTag];
-	const candidates: QuizCandidate[] = [];
-	let excludedVocaIds = input.excludedVocaIds;
-	let excludedWords = input.excludedWords ?? [];
-	for (const learningTag of [...tags, undefined]) {
-		const matches = await selectNewQuizCandidates({
-			...input,
-			learningTag,
-			excludedVocaIds,
-			excludedWords,
-			limit: input.limit - candidates.length
-		});
-		candidates.push(...matches);
-		if (candidates.length >= input.limit) break;
-		excludedVocaIds = [...excludedVocaIds, ...matches.map(({ voca }) => voca._id)];
-		excludedWords = [...excludedWords, ...matches.map(({ voca }) => voca.normalizedTargetText)];
-	}
-	return candidates;
+	const vocas = candidates.map(({ voca }) => voca);
+	const general = await selectNewQuizCandidates({
+		...input,
+		learningTag: undefined,
+		excludedVocaIds: [...input.excludedVocaIds, ...vocas.map(({ _id }) => _id)],
+		excludedWords: [
+			...(input.excludedWords ?? []),
+			...vocas.map(({ normalizedTargetText }) => normalizedTargetText)
+		],
+		limit: input.limit - candidates.length
+	});
+	return [...candidates, ...general];
 }
 
 export async function createQuizCard(quizCardData: QuizCardCreate): Promise<QuizCardEntity> {

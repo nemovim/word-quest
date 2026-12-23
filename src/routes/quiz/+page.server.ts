@@ -16,7 +16,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		...quiz,
 		game,
 		level: locals.user.currentLevel,
-		learningGoal: locals.user.learningGoal ?? 'all'
+		learningGoal: isLearningGoal(locals.user.learningGoal)
+			? locals.user.learningGoal
+			: ('all' as const)
 	};
 };
 
